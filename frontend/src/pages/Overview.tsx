@@ -1,205 +1,283 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { useNavigate, useLocation } from "react-router-dom";
-import { toast } from "sonner";
-import { AlertTriangle, ArrowDownRight, ArrowRight, ArrowUpRight, BellRing, Users, Wallet } from "lucide-react";
-import { Area, AreaChart, Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Button } from "@/components/ui/button";
-import { apiGet, apiPost } from "@/lib/api";
-import { brl, brlCompact, dateBR, pct, SYSTEMS, scopeQuery, useSystemScope } from "@/lib/systems";
-import { KpiCard, PageHeader, StatusBadge, SystemLogo } from "@/components/cs";
-import ExportMenu from "@/components/ExportMenu";
-import type { Dashboard, Finance, ReminderResult } from "@/lib/types";
+import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import type { LucideIcon } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, BarChart3, CalendarDays, Check, CreditCard, Rocket, Users, Wallet } from "lucide-react";
+import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import { apiGet } from "@/lib/api";
+import { brl, brlCompact, dateBR, pct, SYSTEM_BY_NAME, scopeQuery, useSystemScope } from "@/lib/systems";
+import { StatusBadge, SystemPill } from "@/components/cs";
+import type { Dashboard, Period, RevenueReport } from "@/lib/types";
 
-const axis = { fontSize: 11, fill: "#94a3b8" };
+const PERIOD_LABEL: Record<Period, string> = { "7d": "Últimos 7 dias", "30d": "Últimos 30 dias", "90d": "Últimos 90 dias", "1a": "Últimos 12 meses" };
+const PERIOD_TAB: Record<Period, string> = { "7d": "7D", "30d": "30D", "90d": "90D", "1a": "1A" };
+const METHOD_COLOR: Record<string, string> = { "Cartão": "#2563eb", Pix: "#f59e0b", Boleto: "#8b5cf6" };
+const METHOD_LABEL: Record<string, string> = { "Cartão": "Cartão de crédito", Pix: "PIX", Boleto: "Boleto" };
+
+function Spark({ data, color, id }: { data: number[]; color: string; id: string }) {
+  const points = data.map((v, i) => ({ i, v }));
+  return (
+    <ResponsiveContainer width="100%" height="100%">
+      <AreaChart data={points} margin={{ top: 4, right: 0, left: 0, bottom: 0 }}>
+        <defs>
+          <linearGradient id={`spark-${id}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity={0.28} />
+            <stop offset="100%" stopColor={color} stopOpacity={0} />
+          </linearGradient>
+        </defs>
+        <YAxis hide domain={["dataMin", "dataMax"]} />
+        <Area type="monotone" dataKey="v" stroke={color} strokeWidth={2} fill={`url(#spark-${id})`} isAnimationActive />
+      </AreaChart>
+    </ResponsiveContainer>
+  );
+}
+
+function StatCard({
+  testId, icon: Icon, color, label, value, delta, goodWhenUp = true, series, loading,
+}: {
+  testId: string; icon: LucideIcon; color: string; label: string; value: string; delta: number; goodWhenUp?: boolean; series: number[]; loading: boolean;
+}) {
+  const up = delta >= 0;
+  const good = up === goodWhenUp;
+  return (
+    <div data-testid={testId} className="group relative overflow-hidden rounded-2xl bg-white p-5 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)] transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5 hover:shadow-[0_16px_36px_-14px_rgba(15,23,42,0.18)]">
+      <span className="grid size-10 place-items-center rounded-xl text-white shadow-sm" style={{ backgroundColor: color }}>
+        <Icon className="size-5" strokeWidth={2.2} />
+      </span>
+      <p className="mt-4 text-sm text-slate-500">{label}</p>
+      <div className="flex items-end justify-between gap-2">
+        <div>
+          {loading ? (
+            <div className="mt-1 h-8 w-28 animate-pulse rounded-lg bg-slate-100" />
+          ) : (
+            <p data-testid={`${testId}-value`} className="tnum mt-0.5 text-[28px] leading-tight font-bold tracking-tight text-slate-900">{value}</p>
+          )}
+          <p data-testid={`${testId}-delta`} className={cn("mt-1 flex items-center gap-1 text-xs font-semibold", good ? "text-emerald-600" : "text-red-600")}>
+            {up ? <ArrowUp className="size-3.5" /> : <ArrowDown className="size-3.5" />}
+            {up ? "+" : ""}{pct(delta)}
+          </p>
+        </div>
+        <div className="h-12 w-[55%]">{series.length > 1 && <Spark data={series} color={color} id={testId} />}</div>
+      </div>
+    </div>
+  );
+}
+
+const change = (a: number, b: number) => (b ? ((a - b) / b) * 100 : 0);
+const initials = (name: string) => name.split(" ").filter((w) => w.length > 2).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
 export default function Overview() {
   const [scope] = useSystemScope();
+  const [period, setPeriod] = useState<Period>("30d");
   const navigate = useNavigate();
   const { search } = useLocation();
-  const qc = useQueryClient();
   const dash = useQuery({ queryKey: ["dashboard", scope], queryFn: () => apiGet<Dashboard>(`/dashboard${scopeQuery(scope)}`) });
-  const fin = useQuery({ queryKey: ["finance", scope], queryFn: () => apiGet<Finance>(`/finance${scopeQuery(scope)}`) });
+  const rev = useQuery({
+    queryKey: ["revenue", period, scope],
+    queryFn: () => apiGet<RevenueReport>(`/revenue?period=${period}${scope ? `&system=${scope}` : ""}`),
+  });
   const d = dash.isError ? undefined : dash.data;
-  const history = fin.isError ? [] : (fin.data?.mrr_history ?? []);
+  const r = rev.isError ? undefined : rev.data;
   const s = d?.summary;
-  const shown = scope ? SYSTEMS.filter((x) => x.name === scope) : SYSTEMS;
-  const receivedPct = s && s.expected_month ? Math.min(100, (s.received_month / s.expected_month) * 100) : 0;
-  const prev = history.length > 1 ? history[history.length - 2].total : 0;
-  const growth = prev && s ? ((s.mrr - prev) / prev) * 100 : 0;
-
-  const remind = useMutation({
-    mutationFn: (id: string) => apiPost<ReminderResult>(`/payments/${id}/remind`),
-    onSuccess: (r) => toast.success(r.message, { description: "WhatsApp e e-mail (simulado)" }),
-  });
-  const pay = useMutation({
-    mutationFn: (id: string) => apiPost(`/payments/${id}/pay`),
-    onSuccess: () => {
-      qc.invalidateQueries();
-      toast.success("Pagamento confirmado");
-    },
-  });
+  const tr = d?.trend ?? [];
+  const last = tr[tr.length - 1];
+  const prev = tr[tr.length - 2];
+  const closed = tr.slice(0, -1); // overdue only makes sense for months already due
+  const ov1 = closed[closed.length - 1]?.overdue ?? 0;
+  const ov0 = closed[closed.length - 2]?.overdue ?? 0;
+  const lastPoint = r?.points[r.points.length - 1];
+  const totalMethods = r?.methods.reduce((a, m) => a + m.amount, 0) ?? 0;
 
   return (
     <div className="rise-in space-y-6">
-      <PageHeader
-        title={scope ? scope : "Visão geral"}
-        subtitle={d ? `Atualizado em ${dateBR(d.today)}` : "Saúde das assinaturas dos seus sistemas"}
-        actions={<ExportMenu system={scope} datasets={["clientes", "pagamentos", "mrr"]} label="Exportar relatório" />}
-      />
-
-      <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        {/* Hero MRR */}
-        <div data-testid="hero-mrr" className="relative overflow-hidden rounded-3xl bg-[#0b1120] p-6 text-white shadow-[0_24px_50px_-24px_rgba(11,17,32,0.8)] sm:p-8 lg:col-span-2">
-          <div className="pointer-events-none absolute -top-24 -right-16 size-72 rounded-full bg-orange-500/20 blur-3xl" />
-          <div className="pointer-events-none absolute -bottom-28 left-1/3 size-72 rounded-full bg-blue-500/20 blur-3xl" />
-          <div className="pointer-events-none absolute right-1/4 -bottom-20 size-52 rounded-full bg-green-500/15 blur-3xl" />
-          <div className="relative grid gap-6 md:grid-cols-[1fr_1.1fr]">
-            <div>
-              <p className="text-sm text-slate-400">Receita recorrente mensal</p>
-              {s ? (
-                <p data-testid="kpi-mrr-value" className="tnum mt-2 text-[44px] leading-none font-semibold tracking-tight">{brl(s.mrr)}</p>
-              ) : (
-                <div className="mt-2 h-11 w-56 animate-pulse rounded-lg bg-white/10" />
-              )}
-              <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 font-medium ${growth >= 0 ? "bg-emerald-400/15 text-emerald-300" : "bg-red-400/15 text-red-300"}`}>
-                  {growth >= 0 ? <ArrowUpRight className="size-3.5" /> : <ArrowDownRight className="size-3.5" />} {growth >= 0 ? "+" : ""}{pct(growth)} vs mês anterior
-                </span>
-                <span className="tnum text-slate-400">ARR {s ? brl(s.arr) : "—"}</span>
-              </div>
-              <div className="mt-8 grid grid-cols-2 gap-4">
-                <div>
-                  <p className="text-xs text-slate-400">Ticket médio</p>
-                  <p className="tnum mt-0.5 text-lg font-semibold">{s ? brl(s.avg_ticket) : "—"}</p>
-                </div>
-                <div>
-                  <p className="text-xs text-slate-400">Novos no mês</p>
-                  <p className="tnum mt-0.5 text-lg font-semibold">{s ? s.new_this_month : "—"}</p>
-                </div>
-              </div>
-              <div className="mt-6">
-                <div className="flex justify-between text-xs text-slate-400">
-                  <span>Recebido no mês</span>
-                  <span className="tnum text-white">{s ? `${brl(s.received_month)} de ${brl(s.expected_month)}` : "—"}</span>
-                </div>
-                <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10">
-                  <div className="h-full rounded-full bg-gradient-to-r from-orange-500 via-blue-500 to-green-500 transition-[width] duration-700" style={{ width: `${Math.max(receivedPct, 2)}%` }} />
-                </div>
-              </div>
-            </div>
-            <div className="h-[200px] md:h-auto">
-              {history.length > 0 && (
-                <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={history} margin={{ top: 10, right: 0, left: 0, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="hero-g" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="0%" stopColor="#ffffff" stopOpacity={0.28} />
-                        <stop offset="100%" stopColor="#ffffff" stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: "#64748b" }} axisLine={false} tickLine={false} interval={2} />
-                    <Tooltip formatter={(value: number) => [brl(value), "Faturado"]} contentStyle={{ borderRadius: 10, border: "none", fontSize: 12, color: "#0f172a" }} />
-                    <Area type="monotone" dataKey="total" stroke="#ffffff" strokeWidth={2.2} fill="url(#hero-g)" />
-                  </AreaChart>
-                </ResponsiveContainer>
-              )}
-            </div>
-          </div>
+      <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
+        <div>
+          <h1 data-testid="page-title" className="text-[34px] leading-tight font-bold tracking-tight text-slate-900">
+            Olá! <span className="inline-block origin-bottom-right animate-[wave_1.6s_ease-in-out_1]">👋</span>
+          </h1>
+          <p className="mt-1 text-[15px] text-slate-600">
+            Aqui está um resumo {scope ? <>do <b style={{ color: SYSTEM_BY_NAME[scope].color }}>{scope}</b></> : "do seu hub de assinaturas"}.
+          </p>
         </div>
+        <Select value={period} onValueChange={(v: string) => setPeriod(v as Period)}>
+          <SelectTrigger data-testid="period-select" className="h-11 w-full rounded-xl border-slate-200 bg-white px-4 shadow-sm sm:w-56">
+            <CalendarDays className="size-4 text-slate-500" />
+            <SelectValue>{(v) => PERIOD_LABEL[v as Period]}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            {(Object.keys(PERIOD_LABEL) as Period[]).map((p) => <SelectItem key={p} value={p}>{PERIOD_LABEL[p]}</SelectItem>)}
+          </SelectContent>
+        </Select>
+      </div>
 
-        <div className="grid gap-4">
-          <KpiCard testId="kpi-active" icon={Users} loading={!s} label="Assinantes ativos" value={s ? String(s.active_count) : ""} hint={s ? `${s.canceled_count} cancelados no histórico` : undefined} accent="#2563eb" />
-          <KpiCard testId="kpi-overdue" icon={Wallet} loading={!s} label="Inadimplência" value={s ? brl(s.overdue_amount) : ""} hint={s ? `${s.overdue_count} clientes · ${pct(s.default_rate)} da base` : undefined} accent="#dc2626" />
-        </div>
+      <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard testId="kpi-mrr" loading={!s} icon={CreditCard} color="#2563eb" label="Receita recorrente (MRR)" value={s ? brl(s.mrr) : ""}
+          delta={last && prev ? change(last.revenue, prev.revenue) : 0} series={tr.map((t) => t.revenue)} />
+        <StatCard testId="kpi-active" loading={!s} icon={Users} color="#8b5cf6" label="Assinaturas ativas" value={s ? s.active_count.toLocaleString("pt-BR") : ""}
+          delta={last && prev ? change(last.active, prev.active) : 0} series={tr.map((t) => t.active)} />
+        <StatCard testId="kpi-paid-rate" loading={!d} icon={Check} color="#10b981" label="Pagamentos em dia" value={d ? pct(d.paid_rate) : ""}
+          delta={closed.length > 1 ? closed[closed.length - 1].paid_rate - closed[closed.length - 2].paid_rate : 0} series={closed.map((t) => t.paid_rate)} />
+        <StatCard testId="kpi-overdue" loading={!s} icon={AlertCircle} color="#f97316" label="Assinaturas inadimplentes" value={s ? String(s.overdue_count) : ""}
+          delta={change(ov1, ov0)} goodWhenUp={false} series={closed.map((t) => t.overdue)} />
       </section>
 
-      <section className="grid grid-cols-1 gap-4 xl:grid-cols-5">
-        <div className="rounded-3xl border border-slate-200/80 bg-white p-6 xl:col-span-3">
-          <div className="mb-5 flex items-center justify-between">
-            <div>
-              <h2 className="font-semibold text-slate-900">Faturamento por sistema</h2>
-              <p className="text-xs text-slate-500">Últimos 12 meses</p>
+      <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1.55fr_1fr]">
+        <div data-testid="revenue-card" className="rounded-2xl bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5">
+              <BarChart3 className="size-5 text-slate-700" />
+              <h2 className="text-lg font-bold text-slate-900">Receitas</h2>
+              {r && <span data-testid="revenue-total" className="tnum ml-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600">{brl(r.total)} recebidos</span>}
             </div>
-            <div className="flex gap-3">
-              {shown.map((m) => (
-                <span key={m.name} className="flex items-center gap-1.5 text-xs text-slate-500">
-                  <span className="size-2 rounded-full" style={{ backgroundColor: m.color }} />{m.name}
-                </span>
+            <div className="flex gap-1">
+              {(Object.keys(PERIOD_TAB) as Period[]).map((p) => (
+                <button
+                  key={p}
+                  data-testid={`revenue-tab-${p}`}
+                  onClick={() => setPeriod(p)}
+                  className={cn(
+                    "rounded-lg px-3.5 py-1.5 text-sm font-semibold transition-[background-color,color] duration-150",
+                    period === p ? "bg-blue-50 text-blue-600" : "text-slate-500 hover:bg-slate-50 hover:text-slate-800",
+                  )}
+                >
+                  {PERIOD_TAB[p]}
+                </button>
               ))}
             </div>
           </div>
-          <div data-testid="overview-revenue-chart" className="h-[260px]">
-            {history.length > 0 ? (
-              <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={history} margin={{ left: 0, right: 0, top: 4 }}>
-                  <CartesianGrid stroke="#f1f5f9" vertical={false} />
-                  <XAxis dataKey="label" tick={axis} axisLine={false} tickLine={false} />
-                  <YAxis tickFormatter={(v: number) => brlCompact(v)} tick={axis} axisLine={false} tickLine={false} width={80} />
-                  <Tooltip cursor={{ fill: "#f8fafc" }} formatter={(value: number, name: string) => [brl(value), name]} contentStyle={{ borderRadius: 12, borderColor: "#e2e8f0", fontSize: 12 }} />
-                  {shown.map((m, i) => (
-                    <Bar key={m.name} dataKey={m.name} stackId="1" fill={m.color} radius={i === shown.length - 1 ? [6, 6, 0, 0] : 0} maxBarSize={28} />
-                  ))}
-                </BarChart>
-              </ResponsiveContainer>
-            ) : (
-              <div className="h-full animate-pulse rounded-xl bg-slate-100" />
+          <div className="relative mt-5 h-[260px]">
+            {lastPoint && (
+              <span className="tnum absolute top-0 right-2 z-10 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-bold text-slate-900 shadow-sm">
+                {brl(lastPoint.value)}
+              </span>
             )}
+            {r ? (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={r.points} margin={{ top: 30, right: 8, left: 0, bottom: 0 }}>
+                  <defs>
+                    <linearGradient id="rev-g" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stopColor="#2563eb" stopOpacity={0.22} />
+                      <stop offset="100%" stopColor="#2563eb" stopOpacity={0.01} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid stroke="#eef2f7" />
+                  <XAxis dataKey="label" tick={{ fontSize: 12, fill: "#64748b" }} axisLine={false} tickLine={false} minTickGap={36} />
+                  <YAxis tickFormatter={(v: number) => brlCompact(v)} tick={{ fontSize: 12, fill: "#64748b" }} axisLine={false} tickLine={false} width={80} />
+                  <Tooltip formatter={(value: number) => [brl(value), "Acumulado"]} contentStyle={{ borderRadius: 10, borderColor: "#e2e8f0", fontSize: 12 }} />
+                  <Area type="monotone" dataKey="value" stroke="#2563eb" strokeWidth={2.5} fill="url(#rev-g)" activeDot={{ r: 5, fill: "#2563eb", stroke: "#fff", strokeWidth: 2 }} />
+                </AreaChart>
+              </ResponsiveContainer>
+            ) : <div className="h-full animate-pulse rounded-xl bg-slate-100" />}
           </div>
         </div>
 
-        <div className="rounded-3xl border border-slate-200/80 bg-white p-6 xl:col-span-2">
-          <div className="mb-3 flex items-center gap-2">
-            <span className="grid size-8 place-items-center rounded-lg bg-red-50 text-red-600"><AlertTriangle className="size-4" /></span>
-            <div>
-              <h2 className="font-semibold text-slate-900">Precisa de atenção</h2>
-              <p className="text-xs text-slate-500">Cobranças vencidas</p>
-            </div>
+        <div data-testid="methods-card" className="rounded-2xl bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]">
+          <div className="flex items-center gap-2.5">
+            <Wallet className="size-5 text-slate-700" />
+            <h2 className="text-lg font-bold text-slate-900">Métodos de pagamento</h2>
           </div>
-          <div className="space-y-1">
-            {d?.alerts.length === 0 && <p className="py-10 text-center text-sm text-slate-500">Nenhuma cobrança em atraso 🎉</p>}
-            {!d && <p className="py-10 text-center text-sm text-slate-500">Carregando…</p>}
-            {d?.alerts.map((p) => (
-              <div key={p.id} data-testid={`alert-row-${p.id}`} className="flex items-center gap-3 rounded-xl px-2 py-2.5 transition-colors hover:bg-slate-50">
-                <SystemLogo system={p.system} size={32} />
-                <div className="min-w-0 flex-1">
-                  <p className="truncate text-sm font-medium text-slate-900">{p.client_name}</p>
-                  <p className="text-xs text-slate-500">Venceu {dateBR(p.due_date)} · <span className="tnum font-medium text-red-600">{brl(p.amount)}</span></p>
-                </div>
-                <Button size="icon-sm" variant="ghost" title="Enviar lembrete" data-testid={`alert-remind-${p.id}`} onClick={() => remind.mutate(p.id)}>
-                  <BellRing className="size-4" />
-                </Button>
-                <Button size="xs" variant="outline" data-testid={`alert-pay-${p.id}`} onClick={() => pay.mutate(p.id)}>Dar baixa</Button>
+          <div className="mt-4 flex flex-col items-center gap-6 sm:flex-row">
+            <div className="relative size-[180px] shrink-0">
+              {r && totalMethods > 0 ? (
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={r.methods} dataKey="amount" nameKey="method" innerRadius={52} outerRadius={84} paddingAngle={2} stroke="none" startAngle={90} endAngle={-270}>
+                      {r.methods.map((m) => <Cell key={m.method} fill={METHOD_COLOR[m.method]} />)}
+                    </Pie>
+                    <Tooltip formatter={(value: number, name: string) => [brl(value), METHOD_LABEL[name] ?? name]} contentStyle={{ borderRadius: 10, fontSize: 12 }} />
+                  </PieChart>
+                </ResponsiveContainer>
+              ) : <div className="size-full rounded-full border-[28px] border-slate-100" />}
+              <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
+                <span>
+                  <span className="block text-[11px] text-slate-500">Total</span>
+                  <span className="tnum block text-sm font-bold text-slate-900">{r ? brlCompact(r.total) : "—"}</span>
+                </span>
               </div>
-            ))}
+            </div>
+            <ul className="w-full space-y-4">
+              {(r?.methods ?? []).map((m) => (
+                <li key={m.method} data-testid={`method-${m.method}`} className="flex items-center justify-between gap-3 text-[15px]">
+                  <span className="flex items-center gap-2.5 text-slate-700">
+                    <span className="size-2.5 rounded-full" style={{ backgroundColor: METHOD_COLOR[m.method] }} />
+                    {METHOD_LABEL[m.method]}
+                  </span>
+                  <span className="tnum font-bold text-slate-900">{pct(m.share)}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </section>
 
-      <section className="rounded-3xl border border-slate-200/80 bg-white">
-        <div className="flex items-center justify-between p-6 pb-3">
-          <div>
-            <h2 className="font-semibold text-slate-900">Últimos pagamentos</h2>
-            <p className="text-xs text-slate-500">Recebimentos mais recentes</p>
-          </div>
-          <Button variant="ghost" size="sm" data-testid="see-all-payments" onClick={() => navigate({ pathname: "/pagamentos", search })}>
-            Ver todos <ArrowRight className="size-4" />
-          </Button>
-        </div>
-        <div className="divide-y divide-slate-100 px-3 pb-3">
-          {!d && <p className="py-10 text-center text-sm text-slate-500">Carregando pagamentos…</p>}
-          {d?.recent_payments.map((p) => (
-            <div key={p.id} data-testid={`recent-payment-${p.id}`} className="flex items-center gap-4 rounded-xl px-3 py-3 transition-colors hover:bg-slate-50">
-              <SystemLogo system={p.system} size={36} />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-slate-900">{p.client_name}</p>
-                <p className="text-xs text-slate-500">{p.system} · {p.plan}</p>
-              </div>
-              <span className="hidden text-xs text-slate-500 sm:block">{p.method}</span>
-              <span className="tnum hidden w-24 text-xs text-slate-500 md:block">{dateBR(p.paid_at)}</span>
-              <StatusBadge status={p.status} />
-              <span className="tnum w-28 text-right text-sm font-semibold text-slate-900">{brl(p.amount)}</span>
+      <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1.55fr_1fr]">
+        <div data-testid="recent-subscriptions" className="rounded-2xl bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <Users className="size-5 text-slate-700" />
+              <h2 className="text-lg font-bold text-slate-900">Assinaturas recentes</h2>
             </div>
-          ))}
+            <button data-testid="see-all-subscriptions" onClick={() => navigate({ pathname: "/cadastros", search })} className="flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-600 transition-colors duration-150 hover:bg-blue-100">
+              Ver todas <ArrowRight className="size-4" />
+            </button>
+          </div>
+          <div className="mt-4 overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-slate-100 text-left text-slate-500">
+                  <th className="py-2.5 pr-3 font-medium">Cliente</th>
+                  <th className="px-3 font-medium">Sistema</th>
+                  <th className="px-3 font-medium">Plano</th>
+                  <th className="px-3 font-medium">Valor</th>
+                  <th className="px-3 font-medium">Status</th>
+                  <th className="pl-3 font-medium">Renovação</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {!d && <tr><td colSpan={6} className="py-10 text-center text-slate-500">Carregando…</td></tr>}
+                {d?.recent_clients.map((c) => {
+                  const meta = SYSTEM_BY_NAME[c.system];
+                  return (
+                    <tr key={c.id} data-testid={`recent-client-${c.id}`} className="h-14 transition-colors hover:bg-slate-50/70">
+                      <td className="pr-3">
+                        <span className="flex items-center gap-3">
+                          <span className="grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold" style={{ backgroundColor: meta.soft, color: meta.color }}>{initials(c.name)}</span>
+                          <span className="font-medium whitespace-nowrap text-slate-900">{c.name}</span>
+                        </span>
+                      </td>
+                      <td className="px-3"><SystemPill system={c.system} /></td>
+                      <td className="px-3 whitespace-nowrap text-slate-700">Plano {c.plan}</td>
+                      <td className="tnum px-3 whitespace-nowrap text-slate-700">{brl(c.amount)}/mês</td>
+                      <td className="px-3"><StatusBadge status={c.status} /></td>
+                      <td className="tnum pl-3 text-slate-700">{c.status === "cancelado" ? "—" : dateBR(c.next_due)}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div data-testid="promo-card" className="relative overflow-hidden rounded-2xl bg-gradient-to-br from-blue-50 via-white to-indigo-50 p-7 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]">
+          <div className="pointer-events-none absolute -top-10 -right-10 size-48 rounded-full bg-blue-200/40 blur-2xl" />
+          <span className="relative ml-auto grid size-16 rotate-12 place-items-center rounded-2xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-[0_14px_30px_-10px_rgba(37,99,235,0.7)] transition-transform duration-500 hover:-translate-y-1 hover:rotate-0">
+            <Rocket className="size-8" />
+          </span>
+          <h3 className="relative mt-4 text-xl font-bold text-slate-900">Tudo sob controle</h3>
+          <p className="relative mt-2 text-[15px] leading-relaxed text-slate-600">
+            {s
+              ? <>Você tem <b className="text-slate-900">{s.active_count} assinaturas ativas</b> gerando <b className="text-slate-900">{brl(s.mrr)}</b> por mês. Veja churn, inadimplência e a projeção dos próximos 6 meses.</>
+              : "Acompanhe receita, churn, inadimplência e projeções dos seus sistemas."}
+          </p>
+          <Link
+            to={{ pathname: "/financeiro", search }}
+            data-testid="promo-finance-link"
+            className="relative mt-6 flex items-center justify-center gap-2 rounded-xl bg-blue-600 py-3 text-sm font-semibold text-white shadow-[0_10px_24px_-10px_rgba(37,99,235,0.9)] transition-[background-color,transform] duration-150 hover:bg-blue-700 active:scale-[0.99]"
+          >
+            Ver relatórios financeiros <ArrowRight className="size-4" />
+          </Link>
         </div>
       </section>
     </div>

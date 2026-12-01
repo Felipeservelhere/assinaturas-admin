@@ -1,6 +1,6 @@
 import csv
 import io
-from datetime import date
+from datetime import date, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter
@@ -9,8 +9,8 @@ from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
 from lib.metrics import SYSTEMS, churn_window, load, month_label, summarize, today
-from lib.seed_data import add_months
-from models.schemas import Dashboard, Finance, Payment
+from lib.seed_data import add_months, due_date
+from models.schemas import Dashboard, Finance, Payment, RevenueReport
 
 router = APIRouter()
 
@@ -33,13 +33,78 @@ async def dashboard(system: Optional[str] = None):
         })
     paid = sorted((p for p in payments if p["status"] == "pago"), key=lambda p: p["paid_at"], reverse=True)
     late = sorted((p for p in payments if p["status"] == "atrasado"), key=lambda p: p["due_date"])
+    due_past = [p for p in payments if p["due_date"] < t.isoformat()]
+    paid_rate = round(sum(1 for p in due_past if p["status"] == "pago") / len(due_past) * 100, 1) if due_past else 100.0
+    recent = sorted(clients, key=lambda c: c["created_at"], reverse=True)[:5]
+    recent_clients = []
+    for c in recent:
+        nd = due_date(t.year, t.month, c["due_day"])
+        if nd < t:
+            ny, nm = add_months(t, 1)
+            nd = due_date(ny, nm, c["due_day"])
+        recent_clients.append({**c, "next_due": nd.isoformat()})
     return Dashboard(
         today=t.isoformat(),
         summary=summarize(clients, payments, t),
         by_system=by_system,
         recent_payments=[Payment(**p) for p in paid[:8]],
         alerts=[Payment(**p) for p in late[:6]],
+        trend=trend(clients, payments, t),
+        paid_rate=paid_rate,
+        recent_clients=recent_clients,
     )
+
+
+def trend(clients: list[dict], payments: list[dict], t: date) -> list[dict]:
+    out = []
+    last_rate = 100.0
+    for k in range(11, -1, -1):
+        y, m = add_months(t, -k)
+        ref = f"{y:04d}-{m:02d}"
+        end = due_date(y, m, 31).isoformat()
+        mp = [p for p in payments if p["reference"] == ref]
+        active = sum(
+            1 for c in clients
+            if c["created_at"] <= end and (c["status"] != "cancelado" or (c.get("canceled_at") or "9999") > end)
+        )
+        past = [p for p in mp if p["due_date"] < t.isoformat()]
+        if past:
+            last_rate = round(sum(1 for p in past if p["status"] == "pago") / len(past) * 100, 1)
+        out.append({
+            "month": ref, "label": month_label(y, m), "revenue": round(sum(p["amount"] for p in mp), 2),
+            "active": active, "paid_rate": last_rate, "overdue": sum(1 for p in mp if p["status"] == "atrasado"),
+        })
+    return out
+
+
+PERIODS = {"7d": 7, "30d": 30, "90d": 90, "1a": 365}
+
+
+@router.get("/revenue", response_model=RevenueReport)
+async def revenue(period: Literal["7d", "30d", "90d", "1a"] = "30d", system: Optional[str] = None):
+    t = today()
+    _, payments = await load(system)
+    start = t - timedelta(days=PERIODS[period] - 1)
+    paid = [p for p in payments if p["status"] == "pago" and p["paid_at"] and start.isoformat() <= p["paid_at"] <= t.isoformat()]
+    points = []
+    acc = 0.0
+    if period == "1a":
+        for k in range(11, -1, -1):
+            y, m = add_months(t, -k)
+            ref = f"{y:04d}-{m:02d}"
+            acc += sum(p["amount"] for p in paid if p["paid_at"][:7] == ref)
+            points.append({"label": month_label(y, m), "value": round(acc, 2)})
+    else:
+        for i in range(PERIODS[period]):
+            d = (start + timedelta(days=i)).isoformat()
+            acc += sum(p["amount"] for p in paid if p["paid_at"] == d)
+            points.append({"label": f"{d[8:10]}/{d[5:7]}", "value": round(acc, 2)})
+    total = round(sum(p["amount"] for p in paid), 2)
+    methods = []
+    for mth in ("Cartão", "Pix", "Boleto"):
+        amt = round(sum(p["amount"] for p in paid if p["method"] == mth), 2)
+        methods.append({"method": mth, "amount": amt, "share": round(amt / total * 100, 1) if total else 0.0})
+    return RevenueReport(period=period, total=total, points=points, methods=methods)
 
 
 def mrr_history(payments: list[dict], t: date) -> list[dict]:

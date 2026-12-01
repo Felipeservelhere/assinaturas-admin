@@ -85,12 +85,46 @@ class Summary(BaseModel):
     new_this_month: int
 
 
+class TrendPoint(BaseModel):
+    month: str
+    label: str
+    revenue: float
+    active: int
+    paid_rate: float
+    overdue: int
+
+
+class RecentClient(Client):
+    next_due: str
+
+
 class Dashboard(BaseModel):
     today: str
     summary: Summary
     by_system: list[SystemSlice]
     recent_payments: list[Payment]
     alerts: list[Payment]
+    trend: list[TrendPoint]
+    paid_rate: float
+    recent_clients: list[RecentClient]
+
+
+class RevenuePoint(BaseModel):
+    label: str
+    value: float
+
+
+class MethodShare(BaseModel):
+    method: PaymentMethod
+    amount: float
+    share: float
+
+
+class RevenueReport(BaseModel):
+    period: str
+    total: float
+    points: list[RevenuePoint]
+    methods: list[MethodShare]
 
 
 class MrrPoint(BaseModel):

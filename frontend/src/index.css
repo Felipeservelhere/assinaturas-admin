@@ -144,3 +144,11 @@
 .rise-in {
   animation: rise-in 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+@keyframes wave {
+  0%, 100% { transform: rotate(0deg); }
+  20% { transform: rotate(16deg); }
+  40% { transform: rotate(-8deg); }
+  60% { transform: rotate(14deg); }
+  80% { transform: rotate(-4deg); }
+}

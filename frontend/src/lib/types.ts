@@ -83,12 +83,48 @@ export interface Summary {
   new_this_month: number;
 }
 
+export interface TrendPoint {
+  month: string;
+  label: string;
+  revenue: number;
+  active: number;
+  paid_rate: number;
+  overdue: number;
+}
+
+export interface RecentClient extends Client {
+  next_due: string;
+}
+
 export interface Dashboard {
   today: string;
   summary: Summary;
   by_system: SystemSlice[];
   recent_payments: Payment[];
   alerts: Payment[];
+  trend: TrendPoint[];
+  paid_rate: number;
+  recent_clients: RecentClient[];
+}
+
+export type Period = "7d" | "30d" | "90d" | "1a";
+
+export interface RevenuePoint {
+  label: string;
+  value: number;
+}
+
+export interface MethodShare {
+  method: PaymentMethod;
+  amount: number;
+  share: number;
+}
+
+export interface RevenueReport {
+  period: Period;
+  total: number;
+  points: RevenuePoint[];
+  methods: MethodShare[];
 }
 
 export interface MrrPoint {

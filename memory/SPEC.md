@@ -2,6 +2,10 @@
 
 Painel administrativo (pt-BR, R$) para assinaturas de 3 sistemas: **CSGourmet (laranja #ea580c)**, **CSEmp (azul #2563eb)**, **CSEmite (verde #16a34a)**. Sem login (pedido do usuário: só o desenho por enquanto).
 
+## Visual (v3)
+Sidebar navy com item ativo azul + barra superior (seletor de sistema com logos, sino de inadimplentes, avatar). Tela inicial no estilo da referência do usuário: "Olá!", seletor de período, 4 KPIs com mini-gráficos, Receitas (7D/30D/90D/1A, acumulado recebido), donut de métodos de pagamento, assinaturas recentes, card "Tudo sob controle" → Financeiro.
+Novos endpoints: GET `/revenue?period=7d|30d|90d|1a&system`; `/dashboard` agora inclui `trend`, `paid_rate`, `recent_clients`.
+
 ## Visual (v2)
 Sidebar navy (#0b1120) + fonte Outfit; topo com 4 cards (Todos + logos oficiais CSGourmet/CSEmp/CSEmite, URLs públicas em `lib/systems.ts`) que funcionam como filtro de sistema. Visão Geral com card hero escuro de MRR.
 
