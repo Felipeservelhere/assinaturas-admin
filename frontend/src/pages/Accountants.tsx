@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Building2, ChevronDown, FileSpreadsheet, FileText, Mail, MapPin, Pencil, Phone, Plus, Search } from "lucide-react";
+import { Building2, ChevronDown, FileDown, Mail, MapPin, Pencil, Phone, Plus, Search } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -91,8 +91,7 @@ function OfficeCard({ a, open, onToggle, onEdit }: { a: AccountantWithClients; o
           <div className="mb-3 flex items-center justify-between">
             <p className="text-xs font-semibold tracking-wide text-slate-500 uppercase">Clientes do escritório</p>
             <div className="flex gap-2">
-              <Button size="xs" variant="outline" data-testid={`accountant-report-xlsx-${a.id}`} onClick={() => download(exportUrl("contador", "xlsx", scope, a.id))}><FileSpreadsheet className="size-3.5" /> Excel</Button>
-              <Button size="xs" variant="outline" data-testid={`accountant-report-csv-${a.id}`} onClick={() => download(exportUrl("contador", "csv", scope, a.id))}><FileText className="size-3.5" /> CSV</Button>
+              <Button size="xs" variant="outline" data-testid={`accountant-report-pdf-${a.id}`} onClick={() => download(exportUrl("contador", scope, a.id))}><FileDown className="size-3.5" /> Relatório PDF</Button>
             </div>
           </div>
           {a.clients.length === 0 && <p className="rounded-2xl bg-slate-50 py-8 text-center text-sm text-slate-500">Nenhum cliente vinculado {scope ? `no ${scope}` : ""}.</p>}

@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiGet } from "@/lib/api";
-import { brl, useSystemScope } from "@/lib/systems";
+import { brl, dateBR, useSystemScope } from "@/lib/systems";
 import { EmptyRow, PageHeader, StatusBadge, SystemPill } from "@/components/cs";
 import { ClientAvatar, PersonAvatar } from "@/components/ClientAvatar";
 import { useReps } from "@/lib/lookups";
@@ -14,7 +14,7 @@ import EditSubscriptionDialog from "@/components/EditSubscriptionDialog";
 import ClientSheet from "@/components/ClientSheet";
 import type { Client } from "@/lib/types";
 
-const STATUS_OPTS: Record<string, string> = { todos: "Todos os status", ativo: "Ativo", atrasado: "Em atraso", cancelado: "Cancelado" };
+const STATUS_OPTS: Record<string, string> = { todos: "Todos os status", ativo: "Ativo", atrasado: "Em atraso", cancelado: "Inativo" };
 
 export default function Clients() {
   const [scope] = useSystemScope();
@@ -88,13 +88,14 @@ export default function Clients() {
                 <th className="px-3 text-right font-medium">Mensalidade</th>
                 <th className="px-3 text-center font-medium">Vencimento</th>
                 <th className="px-3 font-medium">Status</th>
+                <th className="px-3 font-medium">Licença até</th>
                 <th className="px-3 font-medium">Representante</th>
                 <th className="px-5 text-right font-medium">Ações</th>
               </tr>
             </thead>
             <tbody className="divide-y">
-              {isLoading && <EmptyRow cols={8} text="Carregando cadastros…" />}
-              {!isLoading && rows.length === 0 && <EmptyRow cols={8} text="Nenhum cliente encontrado." />}
+              {isLoading && <EmptyRow cols={9} text="Carregando cadastros…" />}
+              {!isLoading && rows.length === 0 && <EmptyRow cols={9} text="Nenhum cliente encontrado." />}
               {rows.map((c) => (
                 <tr
                   key={c.id}
@@ -106,7 +107,7 @@ export default function Clients() {
                     <div className="flex items-center gap-3">
                       <ClientAvatar name={c.name} size={38} />
                       <div>
-                        <p className="font-medium text-slate-900">{c.name}</p>
+                        <p className="font-medium text-slate-900">{c.name}{c.internal && <span data-testid={`client-internal-${c.id}`} className="ml-2 rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-semibold text-indigo-700">INTERNA</span>}</p>
                         <p className="text-xs text-slate-500">{c.document} · {c.city}</p>
                       </div>
                     </div>
@@ -116,6 +117,7 @@ export default function Clients() {
                   <td className="tnum px-3 text-right font-semibold" data-testid={`client-amount-${c.id}`}>{brl(c.amount)}</td>
                   <td className="px-3 text-center"><span className="tnum rounded-md bg-muted px-2 py-0.5 text-xs font-medium" data-testid={`client-due-${c.id}`}>dia {c.due_day}</span></td>
                   <td className="px-3"><StatusBadge status={c.status} /></td>
+                  <td className="tnum px-3 whitespace-nowrap text-slate-600" data-testid={`client-license-${c.id}`}>{dateBR(c.valid_until)}</td>
                   <td className="px-3">
                     {c.rep_id && reps.byId[c.rep_id] ? (
                       <span className="flex items-center gap-2 whitespace-nowrap text-slate-700"><PersonAvatar name={reps.byId[c.rep_id].name} size={26} />{reps.byId[c.rep_id].name.split(" ")[0]}</span>

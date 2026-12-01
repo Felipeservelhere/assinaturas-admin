@@ -1,12 +1,9 @@
-import csv
-import io
 from datetime import date, timedelta
 from typing import Literal, Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
-from openpyxl import Workbook
-from openpyxl.styles import Font, PatternFill
+from lib.pdf import brl as brl_pdf, build_pdf
 
 from lib.metrics import SYSTEMS, churn_window, load, month_label, summarize, today
 from lib.db import db
@@ -176,7 +173,11 @@ async def finance(system: Optional[str] = None):
     return Finance(**await build_finance(system))
 
 
-STATUS_PT = {"ativo": "Ativo", "atrasado": "Em atraso", "cancelado": "Cancelado",
+def br(d: Optional[str]) -> str:
+    return f"{d[8:10]}/{d[5:7]}/{d[:4]}" if d else "—"
+
+
+STATUS_PT = {"ativo": "Ativo", "atrasado": "Em atraso", "cancelado": "Inativo",
              "pago": "Pago", "pendente": "Pendente"}
 
 
@@ -220,53 +221,47 @@ async def dataset_rows(dataset: str, system: Optional[str], ref_id: Optional[str
     if dataset == "pagamentos":
         head = ["Cliente", "Sistema", "Plano", "Referência", "Vencimento", "Pago em", "Forma", "Status", "Valor (R$)"]
         payments.sort(key=lambda p: p["due_date"], reverse=True)
-        return head, [[p["client_name"], p["system"], p["plan"], p["reference"], p["due_date"], p["paid_at"] or "",
+        return head, [[p["client_name"], p["system"], p["plan"], p["reference"][5:] + "/" + p["reference"][:4], br(p["due_date"]), br(p["paid_at"]),
                        p["method"], STATUS_PT[p["status"]], p["amount"]] for p in payments]
-    head = ["Cliente", "CNPJ/CPF", "Sistema", "Plano", "Valor (R$)", "Dia venc.", "Forma", "Status", "Cidade", "E-mail", "Telefone", "Desde"]
+    head = ["Cliente", "CNPJ/CPF", "Sistema", "Plano", "Valor (R$)", "Dia venc.", "Forma", "Status", "Cidade", "Licença até", "Desde"]
     clients.sort(key=lambda c: c["name"])
-    return head, [[c["name"], c["document"], c["system"], c["plan"], c["amount"], c["due_day"], c["method"],
-                   STATUS_PT[c["status"]], c["city"], c["email"], c["phone"], c["created_at"]] for c in clients]
+    return head, [[c["name"] + (" (interna)" if c.get("internal") else ""), c["document"], c["system"], c["plan"], c["amount"],
+                   c["due_day"], c["method"], STATUS_PT[c["status"]], c["city"], br(c.get("valid_until")), br(c["created_at"])] for c in clients]
+
+
+TITLES = {
+    "clientes": "Relatório de cadastros", "pagamentos": "Relatório de pagamentos", "mrr": "Receita mensal & projeção",
+    "representantes": "Relatório geral de representantes", "representante": "Carteira do representante",
+    "contador": "Clientes do escritório contábil",
+}
 
 
 @router.get("/export")
 async def export(
     dataset: Literal["clientes", "pagamentos", "mrr", "representante", "representantes", "contador"] = "clientes",
-    format: Literal["csv", "xlsx"] = "csv",
+    format: Literal["pdf"] = "pdf",
     system: Optional[str] = None,
     ref_id: Optional[str] = None,
 ):
+    title = TITLES[dataset]
     if dataset in ("representante", "contador"):
         col = db.representatives if dataset == "representante" else db.accountants
         ref = await col.find_one({"id": ref_id or ""}, {"_id": 0, "name": 1})
         if not ref:
             raise HTTPException(status_code=404, detail="Referência não encontrada")
         tag = slug(ref["name"])
+        title = f"{title} · {ref['name']}"
     else:
         tag = system or "todos"
     head, rows = await dataset_rows(dataset, system, ref_id)
-    name = f"cshub_{dataset}_{tag}_{today().isoformat()}".lower()
-    if format == "csv":
-        buf = io.StringIO()
-        buf.write("\ufeff")  # BOM so Excel pt-BR reads accents
-        w = csv.writer(buf, delimiter=";")
-        w.writerow(head)
-        for r in rows:
-            w.writerow([f"{v:.2f}".replace(".", ",") if isinstance(v, float) else v for v in r])
-        return StreamingResponse(iter([buf.getvalue().encode("utf-8")]), media_type="text/csv; charset=utf-8",
-                                 headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
-    wb = Workbook()
-    ws = wb.active
-    ws.title = dataset.capitalize()
-    ws.append(head)
-    for cell in ws[1]:
-        cell.font = Font(bold=True, color="FFFFFF")
-        cell.fill = PatternFill("solid", fgColor="0F766E")
-    for r in rows:
-        ws.append(r)
-    for col in ws.columns:
-        ws.column_dimensions[col[0].column_letter].width = max(12, min(40, max(len(str(c.value or "")) for c in col) + 2))
-    out = io.BytesIO()
-    wb.save(out)
-    out.seek(0)
-    return StreamingResponse(out, media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                             headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})
+    t = today()
+    subtitle = f"{system or 'Todos os sistemas'} · emitido em {t.strftime('%d/%m/%Y')} · {len(rows)} registros"
+    summary = [("Registros", str(len(rows)))]
+    for i, h in enumerate(head):
+        if "R$" in h and len(summary) < 4:
+            total = sum(r[i] for r in rows if isinstance(r[i], (int, float)))
+            summary.append((f"Total {h.replace(' (R$)', '')}", brl_pdf(float(total))))
+    pdf = build_pdf(title, subtitle, head, rows, summary)
+    name = f"cshub_{dataset}_{tag}_{t.isoformat()}".lower()
+    return StreamingResponse(iter([pdf]), media_type="application/pdf",
+                             headers={"Content-Disposition": f'attachment; filename="{name}.pdf"'})

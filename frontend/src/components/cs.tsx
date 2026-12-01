@@ -36,7 +36,7 @@ const STATUS: Record<ClientStatus | PaymentStatus, { label: string; cls: string;
   pago: { label: "Pago", cls: "bg-emerald-50 text-emerald-700", dot: "bg-emerald-500" },
   pendente: { label: "Pendente", cls: "bg-amber-50 text-amber-700", dot: "bg-amber-500" },
   atrasado: { label: "Em atraso", cls: "bg-red-50 text-red-700", dot: "bg-red-500 animate-pulse" },
-  cancelado: { label: "Cancelado", cls: "bg-slate-100 text-slate-500", dot: "bg-slate-400" },
+  cancelado: { label: "Inativo", cls: "bg-slate-100 text-slate-500", dot: "bg-slate-400" },
 };
 
 export function StatusBadge({ status }: { status: ClientStatus | PaymentStatus }) {

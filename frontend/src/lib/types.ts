@@ -21,6 +21,8 @@ export interface Client {
   canceled_at: string | null;
   rep_id: string | null;
   accountant_id: string | null;
+  internal: boolean;
+  valid_until: string | null;
 }
 
 export interface ClientCreate {
@@ -46,6 +48,23 @@ export interface ClientUpdate {
   /** "" clears the link */
   rep_id?: string;
   accountant_id?: string;
+  internal?: boolean;
+}
+
+export type LicenseBase = "pagamento" | "licenca";
+
+export interface ManualPayment {
+  amount: number;
+  paid_at: string;
+  method: PaymentMethod;
+  months: number;
+  base: LicenseBase;
+}
+
+export interface ManualPaymentResult {
+  client: Client;
+  settled: number;
+  valid_until: string;
 }
 
 export interface Representative {

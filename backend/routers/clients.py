@@ -6,7 +6,11 @@ from lib.dates import today_iso
 from lib.db import db
 from lib.metrics import sys_filter
 from lib.seed_data import due_date
-from models.schemas import Client, ClientCreate, ClientUpdate, Payment
+import uuid
+from datetime import date
+
+from lib.seed_data import add_months
+from models.schemas import Client, ClientCreate, ClientUpdate, ManualPayment, ManualPaymentResult, Payment
 
 router = APIRouter()
 
@@ -74,3 +78,38 @@ async def update_client(id: str, body: ClientUpdate):
 async def client_payments(id: str):
     docs = await db.payments.find({"client_id": id}, {"_id": 0}).sort("due_date", -1).to_list(500)
     return [Payment(**d) for d in docs]
+
+
+@router.post("/clients/{id}/manual-payment", response_model=ManualPaymentResult)
+async def manual_payment(id: str, body: ManualPayment):
+    doc = await db.clients.find_one({"id": id}, {"_id": 0})
+    if not doc:
+        raise HTTPException(status_code=404, detail="Cliente não encontrado")
+    try:
+        paid = date.fromisoformat(body.paid_at)
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Data de pagamento inválida")
+    # open invoices (oldest first) covered by the months being paid
+    open_inv = await db.payments.find(
+        {"client_id": id, "status": {"$in": ["atrasado", "pendente"]}}, {"_id": 0, "id": 1}
+    ).sort("due_date", 1).to_list(body.months)
+    ids = [p["id"] for p in open_inv]
+    if ids:
+        await db.payments.update_many({"id": {"$in": ids}}, {"$set": {"status": "pago", "paid_at": body.paid_at, "method": body.method}})
+    else:
+        await db.payments.insert_one(Payment(
+            id=str(uuid.uuid4()), client_id=id, client_name=doc["name"], system=doc["system"], plan=doc["plan"],
+            amount=body.amount, reference=body.paid_at[:7], due_date=body.paid_at, paid_at=body.paid_at,
+            method=body.method, status="pago",
+        ).model_dump())
+    base = paid
+    if body.base == "licenca" and doc.get("valid_until"):
+        base = date.fromisoformat(doc["valid_until"])
+    y, m = add_months(base, body.months)
+    valid = due_date(y, m, base.day).isoformat()
+    changes: dict = {"valid_until": valid}
+    if doc["status"] == "atrasado" and not await db.payments.count_documents({"client_id": id, "status": "atrasado"}):
+        changes["status"] = "ativo"
+    await db.clients.update_one({"id": id}, {"$set": changes})
+    doc.update(changes)
+    return ManualPaymentResult(client=Client(**doc), settled=len(ids), valid_until=valid)

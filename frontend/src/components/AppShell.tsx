@@ -1,15 +1,13 @@
-import { useState } from "react";
 import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import type { LucideIcon } from "lucide-react";
-import { Bell, Briefcase, Calculator, ChevronDown, CreditCard, FileBarChart, LayoutDashboard, Plus, Users } from "lucide-react";
+import { Bell, Briefcase, Calculator, ChevronDown, CreditCard, FileBarChart, LayoutDashboard, Users } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { apiGet } from "@/lib/api";
 import { brl, SYSTEMS, useSystemScope } from "@/lib/systems";
 import { SystemLogo } from "@/components/cs";
-import NewClientDialog from "@/components/NewClientDialog";
 import type { Dashboard } from "@/lib/types";
 
 interface NavItem { to: string; label: string; icon: LucideIcon; id: string }
@@ -106,10 +104,8 @@ function SideLink({ n, search }: { n: NavItem; search: string }) {
 }
 
 export default function AppShell() {
-  const [scope] = useSystemScope();
   const { search } = useLocation();
   const navigate = useNavigate();
-  const [newOpen, setNewOpen] = useState(false);
   const { data, isError } = useQuery({ queryKey: ["dashboard", null], queryFn: () => apiGet<Dashboard>("/dashboard") });
   const dash = isError ? undefined : data;
 
@@ -139,13 +135,6 @@ export default function AppShell() {
         </div>
 
         <div className="relative space-y-3 p-4">
-          <button
-            data-testid="new-client-button"
-            onClick={() => setNewOpen(true)}
-            className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white py-3 text-sm font-semibold text-slate-900 shadow-[0_10px_30px_-12px_rgba(255,255,255,0.4)] transition-[transform,background-color] duration-150 hover:bg-slate-100 active:scale-[0.98]"
-          >
-            <Plus className="size-4" strokeWidth={2.5} /> Novo cliente
-          </button>
           <div data-testid="sidebar-profile" className="flex items-center gap-3 rounded-2xl px-2 py-2">
             <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-bold text-white ring-2 ring-white/10">AD</span>
             <span className="min-w-0">
@@ -195,9 +184,6 @@ export default function AppShell() {
                 {n.label}
               </NavLink>
             ))}
-            <button data-testid="mobile-new-client-button" onClick={() => setNewOpen(true)} className="flex shrink-0 items-center gap-1 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500">
-              <Plus className="size-3.5" /> Novo cliente
-            </button>
           </nav>
         </header>
 
@@ -206,7 +192,6 @@ export default function AppShell() {
         </main>
       </div>
 
-      <NewClientDialog open={newOpen} onOpenChange={setNewOpen} defaultSystem={scope} />
       <Toaster richColors />
     </div>
   );

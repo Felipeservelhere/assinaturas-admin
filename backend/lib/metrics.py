@@ -41,7 +41,7 @@ def churn_window(clients: list[dict], t: date, months: int = 6) -> tuple[float, 
 
 
 def summarize(clients: list[dict], payments: list[dict], t: date) -> dict:
-    live = [c for c in clients if c["status"] != "cancelado"]
+    live = [c for c in clients if c["status"] != "cancelado" and not c.get("internal")]
     overdue_p = [p for p in payments if p["status"] == "atrasado"]
     mrr = round(sum(c["amount"] for c in live), 2)
     ref = f"{t.year:04d}-{t.month:02d}"

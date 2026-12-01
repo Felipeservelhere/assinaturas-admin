@@ -158,6 +158,9 @@ async def seed(force: bool = False) -> None:
                 "canceled_at": canceled_at.isoformat() if canceled_at else None,
                 "rep_id": next((r["id"] for r in reps if city[-2:] in r["ufs"]), reps[0]["id"]),
                 "accountant_id": rng.choice(accs)["id"] if rng.random() < 0.85 else None,
+                "internal": False,
+                "valid_until": (next((d for _, d in dues if d >= today), None) or (late_from or today)).isoformat()
+                if status != "cancelado" else canceled_at.isoformat(),
             })
 
     for r in reps:

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Crown, FileSpreadsheet, FileText, MapPin, Plus, Users } from "lucide-react";
+import { Crown, FileDown, MapPin, Plus, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -119,7 +119,7 @@ export default function Representatives() {
         subtitle="Carteira de clientes, receita e comissão de cada representante."
         actions={
           <>
-            <ExportMenu system={scope} datasets={["representantes"]} label="Relatório geral" />
+            <ExportMenu system={scope} datasets={["representantes"]} label="Relatório geral PDF" />
             <Button data-testid="new-rep-button" className="h-9 rounded-xl" onClick={() => setNewOpen(true)}><Plus className="size-4" /> Novo representante</Button>
           </>
         }
@@ -173,8 +173,7 @@ export default function Representatives() {
               </div>
               <div className="mt-5 flex gap-2">
                 <Button variant="outline" size="sm" className="flex-1 rounded-xl" data-testid={`rep-view-${r.id}`} onClick={() => setViewing(r)}>Ver carteira</Button>
-                <Button variant="outline" size="sm" className="rounded-xl" title="Relatório Excel" data-testid={`rep-report-xlsx-${r.id}`} onClick={() => download(exportUrl("representante", "xlsx", scope, r.id))}><FileSpreadsheet className="size-4" /> Excel</Button>
-                <Button variant="outline" size="sm" className="rounded-xl" title="Relatório CSV" data-testid={`rep-report-csv-${r.id}`} onClick={() => download(exportUrl("representante", "csv", scope, r.id))}><FileText className="size-4" /> CSV</Button>
+                <Button variant="outline" size="sm" className="rounded-xl" data-testid={`rep-report-pdf-${r.id}`} onClick={() => download(exportUrl("representante", scope, r.id))}><FileDown className="size-4" /> PDF</Button>
               </div>
             </div>
           );

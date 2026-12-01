@@ -28,6 +28,8 @@ class Client(BaseModel):
     canceled_at: Optional[str] = None
     rep_id: Optional[str] = None
     accountant_id: Optional[str] = None
+    internal: bool = False
+    valid_until: Optional[str] = None
 
 
 class ClientCreate(BaseModel):
@@ -52,6 +54,21 @@ class ClientUpdate(BaseModel):
     status: Optional[ClientStatus] = None
     rep_id: Optional[str] = None
     accountant_id: Optional[str] = None
+    internal: Optional[bool] = None
+
+
+class ManualPayment(BaseModel):
+    amount: float = Field(gt=0)
+    paid_at: str = Field(pattern=r"^\d{4}-\d{2}-\d{2}$")
+    method: PaymentMethod
+    months: int = Field(ge=1, le=24)
+    base: Literal["pagamento", "licenca"]
+
+
+class ManualPaymentResult(BaseModel):
+    client: Client
+    settled: int
+    valid_until: str
 
 
 class Representative(BaseModel):

@@ -2,6 +2,13 @@
 
 Painel administrativo (pt-BR, R$) para assinaturas de 3 sistemas: **CSGourmet (laranja #ea580c)**, **CSEmp (azul #2563eb)**, **CSEmite (verde #16a34a)**. Sem login (pedido do usuário: só o desenho por enquanto).
 
+## v5
+- Removido "Novo cliente" (sem cadastro de cliente pela UI; POST /clients continua na API).
+- Modal de assinatura sem rolagem (860px, 2 abas): header com switches "Empresa ativa" (status ativo/cancelado=Inativo) e "Conta interna" (`internal`, fora do MRR) que salvam na hora; chip "Licença válida até" (`valid_until`).
+  - Aba Assinatura: plano, valor (±%), dia de vencimento, representante, contador.
+  - Aba Lançar pagamento: valor, data, forma, período (1/3/6/12 meses), validade a partir da data do pagamento ou do fim da licença atual → POST `/clients/{id}/manual-payment` (quita as N cobranças em aberto mais antigas; se não houver, cria um pagamento; atualiza `valid_until`).
+- Relatórios só em PDF (reportlab, `lib/pdf.py`): `/api/export?dataset=...&format=pdf`.
+
 ## Representantes & Contadores (v4)
 - Collections `representatives` (5 seed, comissão %) e `accountants` (6 escritórios seed). Client tem `rep_id` e `accountant_id` (PATCH com "" desvincula).
 - `/representantes`: cards por representante (MRR, comissão, atraso, mix por sistema), carteira em sheet, relatório Excel/CSV por representante (`/api/export?dataset=representante&ref_id=`), relatório geral (`dataset=representantes`).

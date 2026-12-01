@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { FileSpreadsheet, FileText, TrendingUp } from "lucide-react";
+import { FileDown, TrendingUp } from "lucide-react";
 import {
   Area, Bar, BarChart, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
@@ -57,7 +57,7 @@ export default function Finance() {
       <PageHeader
         title={scope ? `Financeiro & Projeções · ${scope}` : "Financeiro & Projeções"}
         subtitle="Receita recorrente, churn, inadimplência e projeção dos próximos 6 meses."
-        actions={<ExportMenu system={scope} datasets={["mrr", "pagamentos", "clientes"]} label="Exportar CSV/Excel" />}
+        actions={<ExportMenu system={scope} datasets={["mrr", "pagamentos", "clientes"]} label="Relatórios PDF" />}
       />
 
       <section className="grid grid-cols-2 gap-4 xl:grid-cols-5">
@@ -198,18 +198,15 @@ export default function Finance() {
 
         <div className="rounded-3xl border border-slate-200/80 bg-white p-5">
           <h2 className="font-semibold">Relatórios para download</h2>
-          <p className="mt-1 text-xs text-muted-foreground">{scope ? `Filtrado por ${scope}` : "Todos os sistemas"} · CSV com separador “;”</p>
+          <p className="mt-1 text-xs text-muted-foreground">{scope ? `Filtrado por ${scope}` : "Todos os sistemas"} · formato PDF</p>
           <div className="mt-4 space-y-3">
             {REPORTS.map((r) => (
               <div key={r.d} data-testid={`report-${r.d}`} className="rounded-lg border p-3">
                 <p className="text-sm font-medium">{r.title}</p>
                 <p className="text-xs text-muted-foreground">{r.desc}</p>
                 <div className="mt-2 flex gap-2">
-                  <Button size="xs" variant="outline" data-testid={`report-${r.d}-xlsx`} onClick={() => download(exportUrl(r.d, "xlsx", scope))}>
-                    <FileSpreadsheet className="size-3.5" /> Excel
-                  </Button>
-                  <Button size="xs" variant="outline" data-testid={`report-${r.d}-csv`} onClick={() => download(exportUrl(r.d, "csv", scope))}>
-                    <FileText className="size-3.5" /> CSV
+                  <Button size="xs" variant="outline" data-testid={`report-${r.d}-pdf`} onClick={() => download(exportUrl(r.d, scope))}>
+                    <FileDown className="size-3.5" /> Baixar PDF
                   </Button>
                 </div>
               </div>

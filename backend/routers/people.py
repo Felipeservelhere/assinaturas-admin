@@ -14,7 +14,7 @@ router = APIRouter()
 
 def rep_stats(rep: dict, clients: list[dict], overdue_by_client: dict[str, float]) -> dict:
     mine = [c for c in clients if c.get("rep_id") == rep["id"]]
-    live = [c for c in mine if c["status"] != "cancelado"]
+    live = [c for c in mine if c["status"] != "cancelado" and not c.get("internal")]
     mrr = round(sum(c["amount"] for c in live), 2)
     by_system: dict[str, int] = {}
     for c in live:
