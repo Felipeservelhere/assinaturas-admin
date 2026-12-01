@@ -8,7 +8,8 @@ from lib.pdf import brl as brl_pdf, build_pdf
 from lib.metrics import SYSTEMS, churn_window, load, month_label, summarize, today
 from lib.db import db
 from lib.seed_data import add_months, due_date, slug
-from models.schemas import Dashboard, Finance, Payment, RevenueReport
+from lib.service import fechamento
+from models.schemas import Dashboard, Fechamento, Finance, Payment, RevenueReport
 
 router = APIRouter()
 
@@ -166,6 +167,19 @@ async def build_finance(system: Optional[str]) -> dict:
         "churn": churn, "delinquency": delinquency,
         "growth_rate": round(growth * 100, 2), "monthly_churn": round(mchurn * 100, 2),
     }
+
+
+@router.get("/fechamento", response_model=Fechamento)
+async def get_fechamento(
+    preset: Literal["este_mes", "mes_passado", "3_meses", "este_ano", "mes", "custom"] = "este_mes",
+    month: Optional[str] = None, start: Optional[str] = None, end: Optional[str] = None,
+    system: Optional[str] = None, rep: Optional[str] = None, plan: Optional[str] = None,
+    origem: Literal["todos", "manual"] = "todos",
+):
+    try:
+        return Fechamento(**await fechamento(preset, month, start, end, system, rep, plan, origem))
+    except ValueError:
+        raise HTTPException(status_code=422, detail="Período inválido")
 
 
 @router.get("/finance", response_model=Finance)

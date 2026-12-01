@@ -45,11 +45,10 @@ NAMES = {
 METHODS = ["Pix", "Boleto", "Cartão"]
 
 REPS = [
-    ("Bruno Almeida", "São Paulo", 0.10, ["SP"]),
+    ("Bruno Almeida", "São Paulo", 0.15, ["SP"]),
     ("Carlos Mendes", "Sudeste", 0.08, ["MG", "RJ", "ES"]),
-    ("Juliana Rocha", "Sul", 0.08, ["PR", "SC", "RS"]),
+    ("Juliana Rocha", "Sul", 0.10, ["PR", "SC", "RS"]),
     ("Rafael Lima", "Nordeste", 0.07, ["CE", "PE", "BA", "RN", "SE", "PB"]),
-    ("Patrícia Souza", "Centro-Oeste & Norte", 0.07, ["GO", "DF", "MT", "MS", "PA", "AM"]),
 ]
 
 ACCOUNTANTS = [
@@ -156,13 +155,40 @@ async def seed(force: bool = False) -> None:
                 "city": city, "system": system, "plan": plan, "amount": amount, "due_day": day,
                 "method": method, "status": status, "created_at": created.isoformat(),
                 "canceled_at": canceled_at.isoformat() if canceled_at else None,
-                "rep_id": next((r["id"] for r in reps if city[-2:] in r["ufs"]), reps[0]["id"]),
+                "rep_id": None if rng.random() < 0.18 else next((r["id"] for r in reps if city[-2:] in r["ufs"]), None),
                 "accountant_id": rng.choice(accs)["id"] if rng.random() < 0.85 else None,
                 "internal": False,
+                "trial": False,
                 "valid_until": (next((d for _, d in dues if d >= today), None) or (late_from or today)).isoformat()
                 if status != "cancelado" else canceled_at.isoformat(),
             })
 
+    # special accounts: 2 internal + 2 free trial (no payments)
+    for c in clients[3:5]:
+        c["internal"] = True
+    for c in clients[15:17]:
+        c["trial"] = True
+        c["status"] = "ativo"
+    special = {c["id"] for c in clients if c.get("internal") or c.get("trial")}
+    payments = [p for p in payments if p["client_id"] not in special]
+    # what came in: origin, method and net amount
+    for p in payments:
+        if p["status"] != "pago":
+            continue
+        r = rng.random()
+        if r < 0.45:
+            p["origin"] = "mercado_pago"
+            p["method"] = rng.choice(["Cartão", "Pix"])
+            fee = 0.0499 if p["method"] == "Cartão" else 0.0099
+            p["net_amount"] = round(p["amount"] * (1 - fee), 2) if rng.random() < 0.8 else None
+        elif r < 0.8:
+            p["origin"], p["method"], p["net_amount"] = "boleto_auto", "Boleto", None
+        else:
+            p["origin"] = "manual"
+            p["method"] = rng.choice(["Pix", "Dinheiro", "Transferência"])
+            p["net_amount"] = p["amount"]
+            p["posted_by"] = rng.choice(["Felipe", "Administrador"])
+            p["note"] = "Lançado na ficha"
     for r in reps:
         r.pop("ufs")
     await db.representatives.insert_many(reps)

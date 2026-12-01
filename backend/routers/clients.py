@@ -95,12 +95,14 @@ async def manual_payment(id: str, body: ManualPayment):
     ).sort("due_date", 1).to_list(body.months)
     ids = [p["id"] for p in open_inv]
     if ids:
-        await db.payments.update_many({"id": {"$in": ids}}, {"$set": {"status": "pago", "paid_at": body.paid_at, "method": body.method}})
+        await db.payments.update_many({"id": {"$in": ids}}, {"$set": {"status": "pago", "paid_at": body.paid_at, "method": body.method,
+                                                                 "origin": "manual", "posted_by": "Administrador"}})
     else:
         await db.payments.insert_one(Payment(
             id=str(uuid.uuid4()), client_id=id, client_name=doc["name"], system=doc["system"], plan=doc["plan"],
             amount=body.amount, reference=body.paid_at[:7], due_date=body.paid_at, paid_at=body.paid_at,
-            method=body.method, status="pago",
+            method=body.method, status="pago", origin="manual", net_amount=body.amount, months=body.months,
+            posted_by="Administrador", note="Lançado na ficha",
         ).model_dump())
     base = paid
     if body.base == "licenca" and doc.get("valid_until"):

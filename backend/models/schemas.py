@@ -8,7 +8,8 @@ from pydantic import BaseModel, Field
 System = Literal["CSGourmet", "CSEmp", "CSEmite"]
 ClientStatus = Literal["ativo", "atrasado", "cancelado"]
 PaymentStatus = Literal["pago", "pendente", "atrasado"]
-PaymentMethod = Literal["Pix", "Boleto", "Cartão"]
+PaymentMethod = Literal["Pix", "Boleto", "Cartão", "Dinheiro", "Transferência", "Cortesia", "Outro"]
+PaymentOrigin = Literal["manual", "boleto_auto", "mercado_pago"]
 
 
 class Client(BaseModel):
@@ -29,6 +30,7 @@ class Client(BaseModel):
     rep_id: Optional[str] = None
     accountant_id: Optional[str] = None
     internal: bool = False
+    trial: bool = False
     valid_until: Optional[str] = None
 
 
@@ -135,6 +137,13 @@ class Payment(BaseModel):
     paid_at: Optional[str] = None
     method: PaymentMethod
     status: PaymentStatus
+    origin: PaymentOrigin = "manual"
+    net_amount: Optional[float] = None  # informed net (Mercado Pago); None = estimate
+    months: int = 1
+    note: str = ""
+    posted_by: Optional[str] = None
+    receipt: Optional[str] = None
+    canceled: bool = False
 
 
 class SystemSlice(BaseModel):
@@ -243,3 +252,72 @@ class Finance(BaseModel):
     delinquency: list[DelinquencyBucket]
     growth_rate: float
     monthly_churn: float
+
+
+# ---- Fechamento financeiro (service layer, Portuguese field names) ----
+class Periodo(BaseModel):
+    inicio: str
+    fim: str
+    rotulo: str
+
+
+class Agregado(BaseModel):
+    bruto: float
+    liquido: float
+    comissao: float
+    fica: float
+    pagamentos: int
+
+
+class Totais(Agregado):
+    estimados: int
+
+
+class LinhaRepresentante(Agregado):
+    representante_id: Optional[str]
+    nome: str
+    regiao: str
+    percentual: float
+    clientes_pagantes: int
+
+
+class LinhaSistema(Agregado):
+    sistema: System
+
+
+class LinhaPagamento(BaseModel):
+    id: str
+    empresa_id: str
+    empresa_nome: str
+    sistema: System
+    plano: str
+    quando: str
+    metodo: PaymentMethod
+    origem: PaymentOrigin
+    bruto: float
+    liquido: float
+    liquido_estimado: bool
+    comissao: float
+    fica: float
+    representante_id: Optional[str]
+    representante_nome: str
+
+
+class Inadimplente(BaseModel):
+    empresa_id: str
+    empresa_nome: str
+    sistema: System
+    plano: str
+    mensalidade: float
+    validade: Optional[str]
+
+
+class Fechamento(BaseModel):
+    hoje: str
+    periodo: Periodo
+    totais: Totais
+    por_representante: list[LinhaRepresentante]
+    por_sistema: list[LinhaSistema]
+    lista: list[LinhaPagamento]
+    inadimplentes: list[Inadimplente]
+    taxa_estimada: float

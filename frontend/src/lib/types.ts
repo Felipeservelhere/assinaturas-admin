@@ -2,7 +2,8 @@
 export type SystemName = "CSGourmet" | "CSEmp" | "CSEmite";
 export type ClientStatus = "ativo" | "atrasado" | "cancelado";
 export type PaymentStatus = "pago" | "pendente" | "atrasado";
-export type PaymentMethod = "Pix" | "Boleto" | "Cartão";
+export type PaymentMethod = "Pix" | "Boleto" | "Cartão" | "Dinheiro" | "Transferência" | "Cortesia" | "Outro";
+export type PaymentOrigin = "manual" | "boleto_auto" | "mercado_pago";
 
 export interface Client {
   id: string;
@@ -22,6 +23,7 @@ export interface Client {
   rep_id: string | null;
   accountant_id: string | null;
   internal: boolean;
+  trial: boolean;
   valid_until: string | null;
 }
 
@@ -124,6 +126,13 @@ export interface Payment {
   paid_at: string | null;
   method: PaymentMethod;
   status: PaymentStatus;
+  origin: PaymentOrigin;
+  net_amount: number | null;
+  months: number;
+  note: string;
+  posted_by: string | null;
+  receipt: string | null;
+  canceled: boolean;
 }
 
 export interface ReminderResult {
@@ -239,4 +248,54 @@ export interface Finance {
   delinquency: DelinquencyBucket[];
   growth_rate: number;
   monthly_churn: number;
+}
+
+// ---- Fechamento financeiro (mirrors backend/models/schemas.py) ----
+export type PeriodPreset = "este_mes" | "mes_passado" | "3_meses" | "este_ano" | "mes" | "custom";
+
+export interface Periodo { inicio: string; fim: string; rotulo: string }
+export interface Agregado { bruto: number; liquido: number; comissao: number; fica: number; pagamentos: number }
+export interface Totais extends Agregado { estimados: number }
+export interface LinhaRepresentante extends Agregado {
+  representante_id: string | null;
+  nome: string;
+  regiao: string;
+  percentual: number;
+  clientes_pagantes: number;
+}
+export interface LinhaSistema extends Agregado { sistema: SystemName }
+export interface LinhaPagamento {
+  id: string;
+  empresa_id: string;
+  empresa_nome: string;
+  sistema: SystemName;
+  plano: string;
+  quando: string;
+  metodo: PaymentMethod;
+  origem: PaymentOrigin;
+  bruto: number;
+  liquido: number;
+  liquido_estimado: boolean;
+  comissao: number;
+  fica: number;
+  representante_id: string | null;
+  representante_nome: string;
+}
+export interface Inadimplente {
+  empresa_id: string;
+  empresa_nome: string;
+  sistema: SystemName;
+  plano: string;
+  mensalidade: number;
+  validade: string | null;
+}
+export interface Fechamento {
+  hoje: string;
+  periodo: Periodo;
+  totais: Totais;
+  por_representante: LinhaRepresentante[];
+  por_sistema: LinhaSistema[];
+  lista: LinhaPagamento[];
+  inadimplentes: Inadimplente[];
+  taxa_estimada: number;
 }
