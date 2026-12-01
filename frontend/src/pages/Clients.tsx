@@ -5,8 +5,8 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiGet } from "@/lib/api";
-import { brl, dateBR, SYSTEM_BY_NAME, useSystemScope } from "@/lib/systems";
-import { EmptyRow, PageHeader, StatusBadge, SystemPill } from "@/components/cs";
+import { brl, dateBR, useSystemScope } from "@/lib/systems";
+import { EmptyRow, PageHeader, StatusBadge, SystemLogo, SystemPill } from "@/components/cs";
 import ExportMenu from "@/components/ExportMenu";
 import EditSubscriptionDialog from "@/components/EditSubscriptionDialog";
 import ClientSheet from "@/components/ClientSheet";
@@ -39,12 +39,12 @@ export default function Clients() {
   return (
     <div className="rise-in space-y-6">
       <PageHeader
-        title={scope ? `Cadastros & Assinaturas · ${scope}` : "Cadastros & Assinaturas"}
+        title={scope ? `Cadastros · ${scope}` : "Cadastros & Planos"}
         subtitle="Clientes assinantes, planos, valores e dias de vencimento."
         actions={<ExportMenu system={scope} datasets={["clientes"]} />}
       />
 
-      <div className="flex flex-col gap-3 rounded-xl border bg-card p-3 md:flex-row md:items-center">
+      <div className="flex flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white p-3 md:flex-row md:items-center">
         <div className="relative flex-1">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input data-testid="clients-search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar por nome ou CNPJ…" className="h-9 pl-9" />
@@ -63,10 +63,10 @@ export default function Clients() {
         </div>
       </div>
 
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-muted/70 text-xs text-muted-foreground">
+            <thead className="bg-slate-50 text-xs text-slate-500">
               <tr className="h-10 text-left">
                 <th className="px-5 font-medium">Cliente</th>
                 <th className="px-3 font-medium">Sistema</th>
@@ -87,11 +87,15 @@ export default function Clients() {
                   data-testid={`client-row-${c.id}`}
                   onClick={() => setViewing(c)}
                   className="h-12 cursor-pointer transition-colors hover:bg-slate-50"
-                  style={{ boxShadow: `inset 3px 0 0 ${SYSTEM_BY_NAME[c.system].color}` }}
-                >
-                  <td className="px-5">
-                    <p className="font-medium">{c.name}</p>
-                    <p className="text-xs text-muted-foreground">{c.document} · {c.city}</p>
+                                  >
+                  <td className="px-5 py-2.5">
+                    <div className="flex items-center gap-3">
+                      <SystemLogo system={c.system} size={34} />
+                      <div>
+                        <p className="font-medium text-slate-900">{c.name}</p>
+                        <p className="text-xs text-slate-500">{c.document} · {c.city}</p>
+                      </div>
+                    </div>
                   </td>
                   <td className="px-3"><SystemPill system={c.system} /></td>
                   <td className="px-3">{c.plan}</td>

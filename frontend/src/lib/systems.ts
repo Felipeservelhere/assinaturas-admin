@@ -20,13 +20,16 @@ export interface SystemMeta {
   color: string;
   soft: string;
   icon: LucideIcon;
+  logo: string;
   tagline: string;
 }
 
+const ASSETS = "https://customer-assets-lqy194kg.emergentagent.net/job_assinaturas-admin--9dlyxaqc/artifacts";
+
 export const SYSTEMS: SystemMeta[] = [
-  { name: "CSGourmet", color: "#ea580c", soft: "#fff7ed", icon: ChefHat, tagline: "Restaurantes & food service" },
-  { name: "CSEmp", color: "#2563eb", soft: "#eff6ff", icon: Building2, tagline: "Gestão empresarial & varejo" },
-  { name: "CSEmite", color: "#16a34a", soft: "#f0fdf4", icon: ReceiptText, tagline: "Emissão de notas fiscais" },
+  { name: "CSGourmet", color: "#ea580c", soft: "#fff7ed", icon: ChefHat, logo: `${ASSETS}/966f1cfbd137ddf9_android-chrome-512x512.png`, tagline: "Restaurantes & food service" },
+  { name: "CSEmp", color: "#2563eb", soft: "#eff6ff", icon: Building2, logo: `${ASSETS}/9c9132202f94e164_csemp-icone-azul-256.png`, tagline: "Gestão empresarial & varejo" },
+  { name: "CSEmite", color: "#16a34a", soft: "#f0fdf4", icon: ReceiptText, logo: `${ASSETS}/c2fcde586339be39_csemite-mark.png`, tagline: "Emissão de notas fiscais" },
 ];
 
 export const SYSTEM_BY_NAME = Object.fromEntries(SYSTEMS.map((s) => [s.name, s])) as Record<SystemName, SystemMeta>;

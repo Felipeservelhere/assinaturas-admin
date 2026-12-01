@@ -16,7 +16,7 @@ const tooltipStyle = { borderRadius: 8, borderColor: "#e2e8f0", fontSize: 12 };
 
 function ChartCard({ title, hint, children, testId, className = "" }: { title: string; hint?: string; children: React.ReactNode; testId: string; className?: string }) {
   return (
-    <div data-testid={testId} className={`rounded-xl border bg-card p-5 ${className}`}>
+    <div data-testid={testId} className={`rounded-3xl border border-slate-200/80 bg-white p-5 ${className}`}>
       <div className="mb-4 flex items-baseline justify-between gap-2">
         <h2 className="font-semibold">{title}</h2>
         {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
@@ -61,7 +61,7 @@ export default function Finance() {
       />
 
       <section className="grid grid-cols-2 gap-4 xl:grid-cols-5">
-        <KpiCard testId="fin-kpi-mrr" loading={!s} label="MRR" value={s ? brl(s.mrr) : ""} hint={s ? `ARR ${brl(s.arr)}` : undefined} accent="#0f766e" />
+        <KpiCard testId="fin-kpi-mrr" loading={!s} label="MRR" value={s ? brl(s.mrr) : ""} hint={s ? `ARR ${brl(s.arr)}` : undefined} accent="#0f172a" />
         <KpiCard testId="fin-kpi-received" loading={!s} label="Recebido no mês" value={s ? brl(s.received_month) : ""} hint={s ? `de ${brl(s.expected_month)} previstos` : undefined} />
         <KpiCard testId="fin-kpi-churn" loading={!s} label="Churn (6 meses)" value={s ? pct(s.churn_rate) : ""} hint={f ? `${pct(f.monthly_churn)} ao mês` : undefined} accent="#64748b" />
         <KpiCard testId="fin-kpi-default" loading={!s} label="Inadimplência" value={s ? pct(s.default_rate) : ""} hint={s ? `${brl(s.overdue_amount)} em aberto` : undefined} accent="#b91c1c" />
@@ -103,9 +103,9 @@ export default function Finance() {
                       Array.isArray(value) ? [`${brl(value[0])} – ${brl(value[1])}`, name] : [brl(value), name]
                     }
                   />
-                  <Area dataKey="band" name="Cenários" fill="#0f766e" fillOpacity={0.12} stroke="none" />
+                  <Area dataKey="band" name="Cenários" fill="#0f172a" fillOpacity={0.12} stroke="none" />
                   <Line dataKey="real" name="Realizado" stroke="#0f172a" strokeWidth={2.2} dot={{ r: 2.5 }} connectNulls={false} />
-                  <Line dataKey="projected" name="Projetado" stroke="#0f766e" strokeWidth={2.2} strokeDasharray="6 4" dot={{ r: 2.5 }} />
+                  <Line dataKey="projected" name="Projetado" stroke="#0f172a" strokeWidth={2.2} strokeDasharray="6 4" dot={{ r: 2.5 }} />
                 </ComposedChart>
               </ResponsiveContainer>
             ) : <div className="h-full animate-pulse rounded-lg bg-muted/60" />}
@@ -161,14 +161,14 @@ export default function Finance() {
       </section>
 
       <section className="grid grid-cols-1 gap-4 lg:grid-cols-3">
-        <div className="rounded-xl border bg-card lg:col-span-2">
+        <div className="rounded-3xl border border-slate-200/80 bg-white lg:col-span-2">
           <div className="flex items-center gap-2 p-5 pb-3">
             <TrendingUp className="size-4 text-primary" />
             <h2 className="font-semibold">Tabela de projeção</h2>
           </div>
           <div className="overflow-x-auto">
             <table data-testid="projection-table" className="w-full text-sm">
-              <thead className="bg-muted/70 text-xs text-muted-foreground">
+              <thead className="bg-slate-50 text-xs text-slate-500">
                 <tr className="h-10 text-left">
                   <th className="px-5 font-medium">Mês</th>
                   <th className="px-3 text-right font-medium">Pessimista</th>
@@ -196,7 +196,7 @@ export default function Finance() {
           </p>
         </div>
 
-        <div className="rounded-xl border bg-card p-5">
+        <div className="rounded-3xl border border-slate-200/80 bg-white p-5">
           <h2 className="font-semibold">Relatórios para download</h2>
           <p className="mt-1 text-xs text-muted-foreground">{scope ? `Filtrado por ${scope}` : "Todos os sistemas"} · CSV com separador “;”</p>
           <div className="mt-4 space-y-3">

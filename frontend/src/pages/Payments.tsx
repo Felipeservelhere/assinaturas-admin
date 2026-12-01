@@ -51,7 +51,7 @@ export default function Payments() {
   return (
     <div className="rise-in space-y-6">
       <PageHeader
-        title={scope ? `Pagamentos · ${scope}` : "Últimos Pagamentos"}
+        title={scope ? `Cobranças · ${scope}` : "Cobranças & Pagamentos"}
         subtitle="Cobranças recebidas, pendentes e em atraso de todos os assinantes."
         actions={<ExportMenu system={scope} datasets={["pagamentos"]} />}
       />
@@ -62,14 +62,14 @@ export default function Payments() {
           { k: "pendente", label: "A receber", cls: "text-amber-700" },
           { k: "atrasado", label: "Em atraso", cls: "text-red-700" },
         ].map((x) => (
-          <div key={x.k} data-testid={`payments-total-${x.k}`} className="rounded-xl border bg-card px-5 py-4">
+          <div key={x.k} data-testid={`payments-total-${x.k}`} className="rounded-3xl border border-slate-200/80 bg-white px-5 py-4">
             <p className="text-xs font-medium text-muted-foreground uppercase">{x.label}</p>
             <p className={`tnum mt-1 text-xl font-semibold ${x.cls}`}>{brl(sum(x.k))}</p>
           </div>
         ))}
       </div>
 
-      <div className="flex flex-col gap-3 rounded-xl border bg-card p-3 md:flex-row md:items-center">
+      <div className="flex flex-col gap-3 rounded-3xl border border-slate-200/80 bg-white p-3 md:flex-row md:items-center">
         <div className="relative flex-1">
           <Search className="absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input data-testid="payments-search-input" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar cliente…" className="h-9 pl-9" />
@@ -84,10 +84,10 @@ export default function Payments() {
         </Select>
       </div>
 
-      <div className="overflow-hidden rounded-xl border bg-card">
+      <div className="overflow-hidden rounded-3xl border border-slate-200/80 bg-white">
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
-            <thead className="bg-muted/70 text-xs text-muted-foreground">
+            <thead className="bg-slate-50 text-xs text-slate-500">
               <tr className="h-10 text-left">
                 <th className="px-5 font-medium">Cliente</th>
                 <th className="px-3 font-medium">Sistema</th>
@@ -120,7 +120,7 @@ export default function Payments() {
                           <BellRing className="size-4" />
                         </Button>
                         <Button size="sm" variant="outline" data-testid={`payment-mark-paid-${p.id}`} disabled={pay.isPending} onClick={() => pay.mutate(p.id)}>
-                          <CheckCircle2 className="size-3.5" /> Baixar
+                          <CheckCircle2 className="size-3.5" /> Dar baixa
                         </Button>
                       </div>
                     ) : (
