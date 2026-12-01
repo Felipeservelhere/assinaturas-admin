@@ -44,6 +44,23 @@ NAMES = {
 
 METHODS = ["Pix", "Boleto", "Cartão"]
 
+REPS = [
+    ("Bruno Almeida", "São Paulo", 0.10, ["SP"]),
+    ("Carlos Mendes", "Sudeste", 0.08, ["MG", "RJ", "ES"]),
+    ("Juliana Rocha", "Sul", 0.08, ["PR", "SC", "RS"]),
+    ("Rafael Lima", "Nordeste", 0.07, ["CE", "PE", "BA", "RN", "SE", "PB"]),
+    ("Patrícia Souza", "Centro-Oeste & Norte", 0.07, ["GO", "DF", "MT", "MS", "PA", "AM"]),
+]
+
+ACCOUNTANTS = [
+    ("Horizonte Contabilidade", "Mariana Torres", "São Paulo/SP"),
+    ("Balanço Certo Contadores", "Ricardo Nunes", "Curitiba/PR"),
+    ("Prime Fiscal Assessoria", "Fernanda Dias", "Belo Horizonte/MG"),
+    ("Nova Era Contábil", "Eduardo Pires", "Recife/PE"),
+    ("Conta Fácil Escritório Contábil", "Luciana Martins", "Goiânia/GO"),
+    ("Ativo & Passivo Contabilidade", "Gustavo Ribeiro", "Porto Alegre/RS"),
+]
+
 
 def add_months(d: date, n: int) -> tuple[int, int]:
     total = d.year * 12 + (d.month - 1) + n
@@ -69,13 +86,19 @@ async def seed(force: bool = False) -> None:
     if not force and await db.clients.count_documents({}) > 0:
         return
     if force:  # only the manual `python seed.py` reset clears demo data
-        await db.clients.delete_many({})
-        await db.payments.delete_many({})
+        for col in ("clients", "payments", "representatives", "accountants"):
+            await db[col].delete_many({})
 
     rng = random.Random(42)
     today = date.fromisoformat(today_iso())
     clients: list[dict] = []
     payments: list[dict] = []
+    reps = [{"id": str(uuid.uuid4()), "name": n, "region": r, "commission_rate": c,
+             "email": f"{slug(n)}@cshub.com.br", "phone": f"(11) 9{rng.randint(1000, 9999)}-{rng.randint(1000, 9999)}", "ufs": ufs}
+            for n, r, c, ufs in REPS]
+    accs = [{"id": str(uuid.uuid4()), "name": n, "contact": ct, "city": city, "document": fake_cnpj(rng),
+             "email": f"contato@{slug(n)}.com.br", "phone": f"({rng.randint(11, 99)}) 3{rng.randint(100, 999)}-{rng.randint(1000, 9999)}"}
+            for n, ct, city in ACCOUNTANTS]
 
     for system, names in NAMES.items():
         for i, (name, city) in enumerate(names):
@@ -133,7 +156,13 @@ async def seed(force: bool = False) -> None:
                 "city": city, "system": system, "plan": plan, "amount": amount, "due_day": day,
                 "method": method, "status": status, "created_at": created.isoformat(),
                 "canceled_at": canceled_at.isoformat() if canceled_at else None,
+                "rep_id": next((r["id"] for r in reps if city[-2:] in r["ufs"]), reps[0]["id"]),
+                "accountant_id": rng.choice(accs)["id"] if rng.random() < 0.85 else None,
             })
 
+    for r in reps:
+        r.pop("ufs")
+    await db.representatives.insert_many(reps)
+    await db.accountants.insert_many(accs)
     await db.clients.insert_many(clients)
     await db.payments.insert_many(payments)

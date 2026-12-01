@@ -3,14 +3,17 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem,
 import { buttonVariants } from "@/components/ui/button";
 import type { SystemName } from "@/lib/types";
 
-export type Dataset = "clientes" | "pagamentos" | "mrr";
+export type Dataset = "clientes" | "pagamentos" | "mrr" | "representantes" | "representante" | "contador";
 
-export const exportUrl = (dataset: Dataset, format: "csv" | "xlsx", system: SystemName | null) =>
-  `/api/export?dataset=${dataset}&format=${format}${system ? `&system=${system}` : ""}`;
+export const exportUrl = (dataset: Dataset, format: "csv" | "xlsx", system: SystemName | null, refId?: string) =>
+  `/api/export?dataset=${dataset}&format=${format}${system ? `&system=${system}` : ""}${refId ? `&ref_id=${refId}` : ""}`;
 
 export const download = (url: string) => window.location.assign(url);
 
-const LABELS: Record<Dataset, string> = { clientes: "Cadastros", pagamentos: "Pagamentos", mrr: "MRR & projeção" };
+const LABELS: Record<Dataset, string> = {
+  clientes: "Cadastros", pagamentos: "Pagamentos", mrr: "MRR & projeção",
+  representantes: "Representantes", representante: "Representante", contador: "Contador",
+};
 
 export default function ExportMenu({ system, datasets, label = "Exportar" }: { system: SystemName | null; datasets: Dataset[]; label?: string }) {
   return (

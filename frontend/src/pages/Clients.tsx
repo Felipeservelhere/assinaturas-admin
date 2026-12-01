@@ -5,8 +5,10 @@ import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiGet } from "@/lib/api";
-import { brl, dateBR, useSystemScope } from "@/lib/systems";
-import { EmptyRow, PageHeader, StatusBadge, SystemLogo, SystemPill } from "@/components/cs";
+import { brl, useSystemScope } from "@/lib/systems";
+import { EmptyRow, PageHeader, StatusBadge, SystemPill } from "@/components/cs";
+import { ClientAvatar, PersonAvatar } from "@/components/ClientAvatar";
+import { useReps } from "@/lib/lookups";
 import ExportMenu from "@/components/ExportMenu";
 import EditSubscriptionDialog from "@/components/EditSubscriptionDialog";
 import ClientSheet from "@/components/ClientSheet";
@@ -18,6 +20,8 @@ export default function Clients() {
   const [scope] = useSystemScope();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("todos");
+  const [rep, setRep] = useState("todos");
+  const reps = useReps();
   const [editing, setEditing] = useState<Client | null>(null);
   const [viewing, setViewing] = useState<Client | null>(null);
 
@@ -25,6 +29,7 @@ export default function Clients() {
   if (scope) params.set("system", scope);
   if (status !== "todos") params.set("status", status);
   if (q.trim()) params.set("q", q.trim());
+  if (rep !== "todos") params.set("rep_id", rep);
   const qs = params.toString();
 
   const { data, isError, isLoading } = useQuery({
@@ -57,6 +62,15 @@ export default function Clients() {
             {Object.entries(STATUS_OPTS).map(([k, v]) => <SelectItem key={k} value={k}>{v}</SelectItem>)}
           </SelectContent>
         </Select>
+        <Select value={rep} onValueChange={(v: string) => setRep(v)}>
+          <SelectTrigger data-testid="clients-rep-filter" className="h-9 w-full md:w-52">
+            <SelectValue>{(v) => (v === "todos" ? "Todos os representantes" : (reps.byId[v as string]?.name ?? "—"))}</SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="todos">Todos os representantes</SelectItem>
+            {reps.list.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
+          </SelectContent>
+        </Select>
         <div className="flex gap-4 px-2 text-sm whitespace-nowrap text-muted-foreground">
           <span data-testid="clients-count"><b className="text-foreground">{rows.length}</b> clientes</span>
           <span data-testid="clients-mrr">MRR <b className="tnum text-foreground">{brl(mrr)}</b></span>
@@ -74,7 +88,7 @@ export default function Clients() {
                 <th className="px-3 text-right font-medium">Mensalidade</th>
                 <th className="px-3 text-center font-medium">Vencimento</th>
                 <th className="px-3 font-medium">Status</th>
-                <th className="px-3 font-medium">Desde</th>
+                <th className="px-3 font-medium">Representante</th>
                 <th className="px-5 text-right font-medium">Ações</th>
               </tr>
             </thead>
@@ -90,7 +104,7 @@ export default function Clients() {
                                   >
                   <td className="px-5 py-2.5">
                     <div className="flex items-center gap-3">
-                      <SystemLogo system={c.system} size={34} />
+                      <ClientAvatar name={c.name} size={38} />
                       <div>
                         <p className="font-medium text-slate-900">{c.name}</p>
                         <p className="text-xs text-slate-500">{c.document} · {c.city}</p>
@@ -102,7 +116,11 @@ export default function Clients() {
                   <td className="tnum px-3 text-right font-semibold" data-testid={`client-amount-${c.id}`}>{brl(c.amount)}</td>
                   <td className="px-3 text-center"><span className="tnum rounded-md bg-muted px-2 py-0.5 text-xs font-medium" data-testid={`client-due-${c.id}`}>dia {c.due_day}</span></td>
                   <td className="px-3"><StatusBadge status={c.status} /></td>
-                  <td className="tnum px-3 text-muted-foreground">{dateBR(c.created_at)}</td>
+                  <td className="px-3">
+                    {c.rep_id && reps.byId[c.rep_id] ? (
+                      <span className="flex items-center gap-2 whitespace-nowrap text-slate-700"><PersonAvatar name={reps.byId[c.rep_id].name} size={26} />{reps.byId[c.rep_id].name.split(" ")[0]}</span>
+                    ) : <span className="text-slate-400">—</span>}
+                  </td>
                   <td className="px-5 text-right">
                     <Button
                       size="sm"

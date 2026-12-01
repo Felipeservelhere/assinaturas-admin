@@ -12,8 +12,15 @@ router = APIRouter()
 
 
 @router.get("/clients", response_model=list[Client])
-async def list_clients(system: Optional[str] = None, status: Optional[str] = None, q: Optional[str] = None):
+async def list_clients(
+    system: Optional[str] = None, status: Optional[str] = None, q: Optional[str] = None,
+    rep_id: Optional[str] = None, accountant_id: Optional[str] = None,
+):
     f: dict = sys_filter(system)
+    if rep_id:
+        f["rep_id"] = rep_id
+    if accountant_id:
+        f["accountant_id"] = accountant_id
     if status in ("ativo", "atrasado", "cancelado"):
         f["status"] = status
     if q:
@@ -43,6 +50,9 @@ async def update_client(id: str, body: ClientUpdate):
     if not doc:
         raise HTTPException(status_code=404, detail="Cliente não encontrado")
     changes = body.model_dump(exclude_none=True)
+    for k in ("rep_id", "accountant_id"):  # "" clears the link
+        if changes.get(k) == "":
+            changes[k] = None
     if "status" in changes:
         changes["canceled_at"] = today_iso() if changes["status"] == "cancelado" else None
     if changes:

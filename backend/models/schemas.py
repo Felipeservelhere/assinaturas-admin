@@ -26,6 +26,8 @@ class Client(BaseModel):
     status: ClientStatus = "ativo"
     created_at: str
     canceled_at: Optional[str] = None
+    rep_id: Optional[str] = None
+    accountant_id: Optional[str] = None
 
 
 class ClientCreate(BaseModel):
@@ -39,6 +41,8 @@ class ClientCreate(BaseModel):
     amount: float = Field(gt=0)
     due_day: int = Field(ge=1, le=31)
     method: PaymentMethod = "Pix"
+    rep_id: Optional[str] = None
+    accountant_id: Optional[str] = None
 
 
 class ClientUpdate(BaseModel):
@@ -46,6 +50,60 @@ class ClientUpdate(BaseModel):
     amount: Optional[float] = Field(default=None, gt=0)
     due_day: Optional[int] = Field(default=None, ge=1, le=31)
     status: Optional[ClientStatus] = None
+    rep_id: Optional[str] = None
+    accountant_id: Optional[str] = None
+
+
+class Representative(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    email: str = ""
+    phone: str = ""
+    region: str = ""
+    commission_rate: float = 0.08
+
+
+class RepresentativeCreate(BaseModel):
+    name: str = Field(min_length=2)
+    email: str = ""
+    phone: str = ""
+    region: str = ""
+    commission_rate: float = Field(default=0.08, ge=0, le=1)
+
+
+class RepresentativeStats(Representative):
+    clients: int
+    active: int
+    overdue: int
+    mrr: float
+    overdue_amount: float
+    commission: float
+    by_system: dict[str, int]
+
+
+class Accountant(BaseModel):
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    name: str
+    document: str = ""
+    contact: str = ""
+    email: str = ""
+    phone: str = ""
+    city: str = ""
+
+
+class AccountantCreate(BaseModel):
+    name: str = Field(min_length=2)
+    document: str = ""
+    contact: str = ""
+    email: str = ""
+    phone: str = ""
+    city: str = ""
+
+
+class AccountantWithClients(Accountant):
+    mrr: float
+    overdue: int
+    clients: list[Client]
 
 
 class Payment(BaseModel):

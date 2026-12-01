@@ -3,13 +3,14 @@ import io
 from datetime import date, timedelta
 from typing import Literal, Optional
 
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill
 
 from lib.metrics import SYSTEMS, churn_window, load, month_label, summarize, today
-from lib.seed_data import add_months, due_date
+from lib.db import db
+from lib.seed_data import add_months, due_date, slug
 from models.schemas import Dashboard, Finance, Payment, RevenueReport
 
 router = APIRouter()
@@ -179,7 +180,36 @@ STATUS_PT = {"ativo": "Ativo", "atrasado": "Em atraso", "cancelado": "Cancelado"
              "pago": "Pago", "pendente": "Pendente"}
 
 
-async def dataset_rows(dataset: str, system: Optional[str]) -> tuple[list[str], list[list]]:
+async def dataset_rows(dataset: str, system: Optional[str], ref_id: Optional[str] = None) -> tuple[list[str], list[list]]:
+    if dataset in ("representante", "representantes", "contador"):
+        clients, _ = await load(system)
+        reps = {r["id"]: r for r in await db.representatives.find({}, {"_id": 0}).to_list(500)}
+        accs = {a["id"]: a for a in await db.accountants.find({}, {"_id": 0}).to_list(500)}
+        if dataset == "representantes":
+            head = ["Representante", "Região", "Clientes", "Ativos", "Em atraso", "MRR (R$)", "Comissão %", "Comissão (R$)"]
+            rows = []
+            for r in reps.values():
+                mine = [c for c in clients if c.get("rep_id") == r["id"]]
+                live = [c for c in mine if c["status"] != "cancelado"]
+                mrr = round(sum(c["amount"] for c in live), 2)
+                rows.append([r["name"], r["region"], len(mine), len(live), sum(1 for c in mine if c["status"] == "atrasado"),
+                             mrr, f"{r['commission_rate'] * 100:.0f}%", round(mrr * r["commission_rate"], 2)])
+            return head, sorted(rows, key=lambda x: -x[5])
+        key = "rep_id" if dataset == "representante" else "accountant_id"
+        mine = sorted((c for c in clients if c.get(key) == ref_id), key=lambda c: c["name"])
+        rate = reps.get(ref_id, {}).get("commission_rate", 0) if dataset == "representante" else 0
+        head = ["Cliente", "CNPJ/CPF", "Sistema", "Plano", "Valor (R$)", "Dia venc.", "Status", "Cidade",
+                "Representante" if dataset == "contador" else "Contador"]
+        if dataset == "representante":
+            head.append("Comissão (R$)")
+        rows = []
+        for c in mine:
+            other = reps.get(c.get("rep_id") or "", {}).get("name", "") if dataset == "contador" else accs.get(c.get("accountant_id") or "", {}).get("name", "")
+            row = [c["name"], c["document"], c["system"], c["plan"], c["amount"], c["due_day"], STATUS_PT[c["status"]], c["city"], other]
+            if dataset == "representante":
+                row.append(round(c["amount"] * rate, 2) if c["status"] != "cancelado" else 0.0)
+            rows.append(row)
+        return head, rows
     if dataset == "mrr":
         fin = await build_finance(system)
         head = ["Mês", "CSGourmet (R$)", "CSEmp (R$)", "CSEmite (R$)", "Faturado (R$)", "Recebido (R$)"]
@@ -200,12 +230,21 @@ async def dataset_rows(dataset: str, system: Optional[str]) -> tuple[list[str], 
 
 @router.get("/export")
 async def export(
-    dataset: Literal["clientes", "pagamentos", "mrr"] = "clientes",
+    dataset: Literal["clientes", "pagamentos", "mrr", "representante", "representantes", "contador"] = "clientes",
     format: Literal["csv", "xlsx"] = "csv",
     system: Optional[str] = None,
+    ref_id: Optional[str] = None,
 ):
-    head, rows = await dataset_rows(dataset, system)
-    name = f"cshub_{dataset}_{system or 'todos'}_{today().isoformat()}".lower()
+    if dataset in ("representante", "contador"):
+        col = db.representatives if dataset == "representante" else db.accountants
+        ref = await col.find_one({"id": ref_id or ""}, {"_id": 0, "name": 1})
+        if not ref:
+            raise HTTPException(status_code=404, detail="Referência não encontrada")
+        tag = slug(ref["name"])
+    else:
+        tag = system or "todos"
+    head, rows = await dataset_rows(dataset, system, ref_id)
+    name = f"cshub_{dataset}_{tag}_{today().isoformat()}".lower()
     if format == "csv":
         buf = io.StringIO()
         buf.write("\ufeff")  # BOM so Excel pt-BR reads accents

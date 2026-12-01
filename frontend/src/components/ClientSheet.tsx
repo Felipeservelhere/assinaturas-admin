@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
-import { Pencil, Mail, Phone, MapPin, CalendarDays } from "lucide-react";
+import { Pencil, Mail, Phone, MapPin, CalendarDays, Briefcase, Calculator } from "lucide-react";
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import { Button } from "@/components/ui/button";
 import { apiGet } from "@/lib/api";
 import { brl, dateBR, SYSTEM_BY_NAME } from "@/lib/systems";
 import { StatusBadge, SystemPill } from "@/components/cs";
+import { ClientAvatar } from "@/components/ClientAvatar";
+import { useAccountants, useReps } from "@/lib/lookups";
 import type { Client, Payment } from "@/lib/types";
 
 export default function ClientSheet({
@@ -22,6 +24,8 @@ export default function ClientSheet({
     enabled: client !== null,
   });
   const color = client ? SYSTEM_BY_NAME[client.system].color : undefined;
+  const reps = useReps();
+  const accs = useAccountants();
   const paidTotal = (payments ?? []).filter((p) => p.status === "pago").reduce((a, p) => a + p.amount, 0);
 
   return (
@@ -32,7 +36,10 @@ export default function ClientSheet({
             <div className="h-1.5 w-full" style={{ backgroundColor: color }} />
             <SheetHeader>
               <div className="flex items-center gap-2"><SystemPill system={client.system} /><StatusBadge status={client.status} /></div>
-              <SheetTitle data-testid="client-sheet-name" className="text-xl">{client.name}</SheetTitle>
+              <div className="flex items-center gap-3">
+                <ClientAvatar name={client.name} size={48} />
+                <SheetTitle data-testid="client-sheet-name" className="text-xl">{client.name}</SheetTitle>
+              </div>
               <SheetDescription>{client.document} · cliente desde {dateBR(client.created_at)}</SheetDescription>
             </SheetHeader>
             <div className="space-y-6 px-4 pb-8">
@@ -55,6 +62,8 @@ export default function ClientSheet({
                 <li className="flex items-center gap-2"><Phone className="size-4" />{client.phone || "—"}</li>
                 <li className="flex items-center gap-2"><MapPin className="size-4" />{client.city || "—"}</li>
                 <li className="flex items-center gap-2"><CalendarDays className="size-4" />Pagamento via {client.method}</li>
+                <li data-testid="client-sheet-rep" className="flex items-center gap-2"><Briefcase className="size-4" />Representante: <b className="text-slate-700">{client.rep_id ? (reps.byId[client.rep_id]?.name ?? "—") : "—"}</b></li>
+                <li data-testid="client-sheet-accountant" className="flex items-center gap-2"><Calculator className="size-4" />Contador: <b className="text-slate-700">{client.accountant_id ? (accs.byId[client.accountant_id]?.name ?? "—") : "—"}</b></li>
               </ul>
               <Button data-testid="client-sheet-edit-button" className="w-full" onClick={() => onEdit(client)}>
                 <Pencil className="size-4" /> Ajustar valor / vencimento

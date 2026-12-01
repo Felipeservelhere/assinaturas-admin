@@ -9,6 +9,7 @@ import { cn } from "@/lib/utils";
 import { apiGet } from "@/lib/api";
 import { brl, brlCompact, dateBR, pct, SYSTEM_BY_NAME, scopeQuery, useSystemScope } from "@/lib/systems";
 import { StatusBadge, SystemPill } from "@/components/cs";
+import { ClientAvatar } from "@/components/ClientAvatar";
 import type { Dashboard, Period, RevenueReport } from "@/lib/types";
 
 const PERIOD_LABEL: Record<Period, string> = { "7d": "Últimos 7 dias", "30d": "Últimos 30 dias", "90d": "Últimos 90 dias", "1a": "Últimos 12 meses" };
@@ -66,7 +67,6 @@ function StatCard({
 }
 
 const change = (a: number, b: number) => (b ? ((a - b) / b) * 100 : 0);
-const initials = (name: string) => name.split(" ").filter((w) => w.length > 2).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
 
 export default function Overview() {
   const [scope] = useSystemScope();
@@ -238,12 +238,11 @@ export default function Overview() {
               <tbody className="divide-y divide-slate-100">
                 {!d && <tr><td colSpan={6} className="py-10 text-center text-slate-500">Carregando…</td></tr>}
                 {d?.recent_clients.map((c) => {
-                  const meta = SYSTEM_BY_NAME[c.system];
                   return (
                     <tr key={c.id} data-testid={`recent-client-${c.id}`} className="h-14 transition-colors hover:bg-slate-50/70">
                       <td className="pr-3">
                         <span className="flex items-center gap-3">
-                          <span className="grid size-9 shrink-0 place-items-center rounded-full text-xs font-bold" style={{ backgroundColor: meta.soft, color: meta.color }}>{initials(c.name)}</span>
+                          <ClientAvatar name={c.name} size={36} />
                           <span className="font-medium whitespace-nowrap text-slate-900">{c.name}</span>
                         </span>
                       </td>

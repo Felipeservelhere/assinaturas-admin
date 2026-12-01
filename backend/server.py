@@ -14,7 +14,7 @@ load_dotenv(ROOT_DIR / '.env')
 # MongoDB connection
 from lib.db import client, db, ensure_indexes  # noqa: E402
 from lib.seed_data import seed  # noqa: E402
-from routers import clients, payments, finance  # noqa: E402
+from routers import clients, payments, finance, people  # noqa: E402
 
 
 @asynccontextmanager
@@ -44,6 +44,7 @@ async def root():
 api_router.include_router(clients.router)
 api_router.include_router(payments.router)
 api_router.include_router(finance.router)
+api_router.include_router(people.router)
 
 # Include the router in the main app
 app.include_router(api_router)

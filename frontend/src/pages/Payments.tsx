@@ -9,6 +9,7 @@ import { apiGet, apiPost } from "@/lib/api";
 import { brl, dateBR, useSystemScope } from "@/lib/systems";
 import { EmptyRow, PageHeader, StatusBadge, SystemPill } from "@/components/cs";
 import ExportMenu from "@/components/ExportMenu";
+import { ClientAvatar } from "@/components/ClientAvatar";
 import type { Payment, ReminderResult } from "@/lib/types";
 
 const STATUS_OPTS: Record<string, string> = { todos: "Todos os status", pago: "Pago", pendente: "Pendente", atrasado: "Em atraso" };
@@ -105,7 +106,12 @@ export default function Payments() {
               {!isLoading && rows.length === 0 && <EmptyRow cols={9} text="Nenhum pagamento encontrado." />}
               {rows.map((p) => (
                 <tr key={p.id} data-testid={`payment-row-${p.id}`} className="h-11 transition-colors hover:bg-slate-50">
-                  <td className="px-5 font-medium">{p.client_name}<span className="block text-xs font-normal text-muted-foreground">{p.plan}</span></td>
+                  <td className="px-5 py-2">
+                    <span className="flex items-center gap-3">
+                      <ClientAvatar name={p.client_name} size={34} />
+                      <span className="font-medium">{p.client_name}<span className="block text-xs font-normal text-muted-foreground">{p.plan}</span></span>
+                    </span>
+                  </td>
                   <td className="px-3"><SystemPill system={p.system} /></td>
                   <td className="tnum px-3 text-muted-foreground">{p.reference.slice(5)}/{p.reference.slice(2, 4)}</td>
                   <td className="tnum px-3">{dateBR(p.due_date)}</td>

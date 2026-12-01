@@ -8,7 +8,10 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { apiPost } from "@/lib/api";
 import { PLANS, SYSTEMS } from "@/lib/systems";
+import { useAccountants, useReps } from "@/lib/lookups";
 import type { Client, ClientCreate, PaymentMethod, SystemName } from "@/lib/types";
+
+const NONE = "__none__";
 
 const METHODS: PaymentMethod[] = ["Pix", "Boleto", "Cartão"];
 
@@ -17,8 +20,10 @@ function NewClientForm({ defaultSystem, onDone }: { defaultSystem: SystemName; o
   const [f, setF] = useState<ClientCreate>({
     name: "", document: "", email: "", phone: "", city: "",
     system: defaultSystem, plan: PLANS[defaultSystem][0].name, amount: PLANS[defaultSystem][0].amount,
-    due_day: 10, method: "Pix",
+    due_day: 10, method: "Pix", rep_id: null, accountant_id: null,
   });
+  const reps = useReps();
+  const accs = useAccountants();
   const [amountText, setAmountText] = useState(f.amount.toFixed(2).replace(".", ","));
   const set = <K extends keyof ClientCreate>(k: K, v: ClientCreate[K]) => setF((p) => ({ ...p, [k]: v }));
 
@@ -110,6 +115,28 @@ function NewClientForm({ defaultSystem, onDone }: { defaultSystem: SystemName; o
           </Select>
         </div>
       </div>
+      <div className="grid grid-cols-2 gap-3">
+        <div className="space-y-1.5">
+          <Label>Representante</Label>
+          <Select value={f.rep_id ?? NONE} onValueChange={(v: string) => set("rep_id", v === NONE ? null : v)}>
+            <SelectTrigger data-testid="new-client-rep-select" className="w-full"><SelectValue>{(v) => (v === NONE ? "Sem representante" : (reps.byId[v as string]?.name ?? "—"))}</SelectValue></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NONE}>Sem representante</SelectItem>
+              {reps.list.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+        <div className="space-y-1.5">
+          <Label>Contador</Label>
+          <Select value={f.accountant_id ?? NONE} onValueChange={(v: string) => set("accountant_id", v === NONE ? null : v)}>
+            <SelectTrigger data-testid="new-client-accountant-select" className="w-full"><SelectValue>{(v) => (v === NONE ? "Sem contador" : (accs.byId[v as string]?.name ?? "—"))}</SelectValue></SelectTrigger>
+            <SelectContent>
+              <SelectItem value={NONE}>Sem contador</SelectItem>
+              {accs.list.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
       <DialogFooter>
         <Button type="button" variant="outline" data-testid="new-client-cancel-button" onClick={onDone}>Cancelar</Button>
         <Button type="submit" data-testid="new-client-submit-button" disabled={!valid || create.isPending}>
@@ -131,7 +158,7 @@ export default function NewClientDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(o: boolean) => onOpenChange(o)}>
-      <DialogContent data-testid="new-client-dialog" className="sm:max-w-lg">
+      <DialogContent data-testid="new-client-dialog" className="rounded-3xl sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>Novo cliente</DialogTitle>
           <DialogDescription>Cadastre o assinante e defina plano, valor e vencimento.</DialogDescription>

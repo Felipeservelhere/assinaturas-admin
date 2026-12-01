@@ -19,6 +19,8 @@ export interface Client {
   status: ClientStatus;
   created_at: string;
   canceled_at: string | null;
+  rep_id: string | null;
+  accountant_id: string | null;
 }
 
 export interface ClientCreate {
@@ -32,6 +34,8 @@ export interface ClientCreate {
   amount: number;
   due_day: number;
   method: PaymentMethod;
+  rep_id: string | null;
+  accountant_id: string | null;
 }
 
 export interface ClientUpdate {
@@ -39,6 +43,54 @@ export interface ClientUpdate {
   amount?: number;
   due_day?: number;
   status?: ClientStatus;
+  /** "" clears the link */
+  rep_id?: string;
+  accountant_id?: string;
+}
+
+export interface Representative {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  region: string;
+  commission_rate: number;
+}
+
+export interface RepresentativeCreate {
+  name: string;
+  email: string;
+  phone: string;
+  region: string;
+  commission_rate: number;
+}
+
+export interface RepresentativeStats extends Representative {
+  clients: number;
+  active: number;
+  overdue: number;
+  mrr: number;
+  overdue_amount: number;
+  commission: number;
+  by_system: Partial<Record<SystemName, number>>;
+}
+
+export interface Accountant {
+  id: string;
+  name: string;
+  document: string;
+  contact: string;
+  email: string;
+  phone: string;
+  city: string;
+}
+
+export type AccountantCreate = Omit<Accountant, "id">;
+
+export interface AccountantWithClients extends Accountant {
+  mrr: number;
+  overdue: number;
+  clients: Client[];
 }
 
 export interface Payment {
