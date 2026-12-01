@@ -1,0 +1,181 @@
+{
+  "name": "CS Hub - Gestão de Assinaturas",
+  "description": "Multi-system SaaS subscription and recurring revenue manager for CSGourmet, CSEmp, and CSEmite; desktop-first operational dashboard for billing, financial reporting, and subscriber control.",
+  "build_now": "Deliver an immediate consolidated view with quick system filter tabs (Todos, CSGourmet, CSEmp, CSEmite), recent billing ledger, client directory with fast inline edit dialog for plan price (R$) and due day, and a dedicated Financial Intelligence tab with MRR, churn, default rate, projection charts and CSV export.",
+  "tokens": {
+    "colors": {
+      "primary": "#0f766e",
+      "on-primary": "#ffffff",
+      "primary-container": "#f0fdfa",
+      "on-primary-container": "#115e59",
+      "background": "#f8fafc",
+      "surface": "#ffffff",
+      "surface-container": "#f1f5f9",
+      "on-surface": "#0f172a",
+      "on-surface-variant": "#475569",
+      "outline": "#64748b",
+      "outline-variant": "#e2e8f0",
+      "error": "#b91c1c",
+      "on-error": "#ffffff",
+      "error-container": "#fef2f2",
+      "on-error-container": "#991b1b",
+      "success-container": "#f0fdf4",
+      "on-success-container": "#166534",
+      "warning-container": "#fffbeb",
+      "on-warning-container": "#92400e",
+      "info-container": "#eff6ff",
+      "on-info-container": "#1e40af",
+      "chart-1": "#f97316",
+      "chart-2": "#2563eb",
+      "chart-3": "#16a34a",
+      "chart-4": "#0f766e"
+    },
+    "typography": {
+      "headline-lg": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": "24px",
+        "fontWeight": 600,
+        "lineHeight": 1.25
+      },
+      "headline-md": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": "18px",
+        "fontWeight": 600,
+        "lineHeight": 1.35
+      },
+      "body-md": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": "14px",
+        "fontWeight": 400,
+        "lineHeight": 1.5
+      },
+      "label-lg": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": "14px",
+        "fontWeight": 500,
+        "lineHeight": 1.4
+      },
+      "label-md": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": "12px",
+        "fontWeight": 500,
+        "lineHeight": 1.4
+      },
+      "number-lg": {
+        "fontFamily": "Plus Jakarta Sans",
+        "fontSize": "28px",
+        "fontWeight": 600,
+        "lineHeight": 1.2,
+        "fontFeature": "tnum"
+      }
+    },
+    "rounded": {
+      "sm": "4px",
+      "md": "8px",
+      "lg": "12px",
+      "full": "9999px"
+    },
+    "spacing": {
+      "base": "4px",
+      "sm": "8px",
+      "md": "16px",
+      "lg": "24px",
+      "xl": "32px",
+      "control": "36px",
+      "row": "44px",
+      "content-max": "1360px"
+    },
+    "components": {
+      "button-primary": {
+        "backgroundColor": "{colors.primary}",
+        "textColor": "{colors.on-primary}",
+        "rounded": "{rounded.md}",
+        "height": "{spacing.control}"
+      },
+      "button-secondary": {
+        "backgroundColor": "{colors.surface}",
+        "textColor": "{colors.on-surface}",
+        "rounded": "{rounded.md}",
+        "height": "{spacing.control}"
+      },
+      "input": {
+        "backgroundColor": "{colors.surface}",
+        "textColor": "{colors.on-surface}",
+        "rounded": "{rounded.md}",
+        "height": "{spacing.control}"
+      },
+      "nav-item-active": {
+        "backgroundColor": "{colors.primary-container}",
+        "textColor": "{colors.on-primary-container}",
+        "rounded": "{rounded.md}"
+      },
+      "table-header": {
+        "backgroundColor": "{colors.surface-container}",
+        "textColor": "{colors.on-surface-variant}",
+        "height": "40px"
+      },
+      "table-row": {
+        "backgroundColor": "{colors.surface}",
+        "textColor": "{colors.on-surface}",
+        "height": "{spacing.row}"
+      },
+      "badge-status": {
+        "backgroundColor": "{colors.success-container}",
+        "textColor": "{colors.on-success-container}",
+        "rounded": "{rounded.full}"
+      }
+    }
+  },
+  "guidelines": {
+    "overview": [
+      "Category: SaaS & Finance Operations; sub-category: Multi-system subscription management and billing ledger.",
+      "Users and usage: Operations managers, billing analysts, and company directors managing 3 distinct proprietary SaaS platforms (CSGourmet, CSEmp, CSEmite) simultaneously from desktop browsers during work hours.",
+      "What suits it: Clean high-density tables with instant filtering, real BRL currency formatting, distinct colored badges per software system (CSGourmet=Orange, CSEmp=Blue, CSEmite=Green), modal dialogs for rapid subscription price and due date adjustments, and an exhaustive Financial Intelligence dashboard.",
+      "Concept: Multi-tenant SaaS command center with system color anchors and real-time ledger auditing. Brand moment: The top system selector pill rack with active count counters and the MRR health banner.",
+      "User choices: Systems are CSGourmet (Orange #ea580c), CSEmite (Green #16a34a), CSEmp (Blue #2563eb). No authentication required for this demonstration. Detailed financial view with MRR, delinquency/inadimplência, churn, revenue forecast, and CSV export. Language: pt-BR, Currency: R$ (BRL).",
+      "This design is deliberate: its fonts, colours, flat surfaces, spacing and calm motion take precedence over generic visual defaults."
+    ],
+    "colors": [
+      "Brand hub neutral primary is Slate-Teal (#0f766e) to maintain financial neutrality, while each individual system owns its strict identity: CSGourmet (#ea580c / bg #fff7ed), CSEmite (#16a34a / bg #f0fdf4), and CSEmp (#2563eb / bg #eff6ff).",
+      "The primary marks general actions, active nav states, and focus states, preserving user system colors on badges, row indicators, and charts.",
+      "Statuses: Pago/Ativo mapped to success-container (#f0fdf4 / #166534), Pendente/A Vencer mapped to warning-container (#fffbeb / #92400e), Atrasado/Inadimplente mapped to error-container (#fef2f2 / #991b1b), Cancelado/Churn mapped to surface-container with on-surface-variant. Each status displays an unmistakable indicator dot."
+    ],
+    "typography": [
+      "Plus Jakarta Sans from preinstalled @fontsource-variable/plus-jakarta-sans at 400, 500 and 600: clean, contemporary geometric grotesque designed for high legibility in dense financial dashboards.",
+      "All monetary values formatted in Brazilian Real (e.g., R$ 249,90) with tabular figures (tnum) aligned right in tables; CNPJ/CPF and client IDs formatted cleanly with standard masks (left-aligned)."
+    ],
+    "layout": [
+      "Navigation: Persistent top bar with logo 'CS Hub', system quick-switcher pills (Todos, CSGourmet, CSEmp, CSEmite), direct links to [Visão Geral, Cadastros & Assinaturas, Pagamentos, Financeiro & Projeções] and quick action '+ Novo Cliente'.",
+      "Content container constrained to 1360px with 24px padding; header block displays contextual title, active system scope pill, date filter, and export actions.",
+      "Breakpoints: Desktop (1024px+) shows wide grid KPIs and multi-column tables; Tablet/Mobile (below 1024px) stacks filters and provides horizontal scroll table containers with sticky first columns."
+    ],
+    "elevation_and_depth": [
+      "Flat crisp UI: Cards and tables have a subtle 1px outline-variant (#e2e8f0) border and zero heavy shadows. Soft shadow (0 4px 12px rgba(15,23,42,0.06)) reserved for dialogs, dropdowns, and flyout edit modals."
+    ],
+    "shapes": [
+      "8px border-radius on buttons, inputs, card containers, and dialogs; 9999px pill badges for status tags and system labels."
+    ],
+    "components": [
+      "States: Interactive table rows highlight with subtle slate-50/blue-50 tint; primary buttons elevate on hover; disabled states 50% opacity.",
+      "Signature 1: 'System Identifier Pill' - CSGourmet (Orange tag + icon), CSEmp (Blue tag + building icon), CSEmite (Green tag + invoice icon), visually separating records in consolidated views.",
+      "Signature 2: 'Ajuste Rápido de Assinatura' dialog - lets operators modify the monthly subscription price (R$) and due date (dia do vencimento: 1 a 31) with immediate recalculation and feedback toast.",
+      "Signature 3: 'Painel Financeiro & Projeção' - Recharts multi-line and stacked bar projections displaying MRR actuals vs projected 6-month revenues, cohort churn rates, and delinquent revenue recovery buckets.",
+      "Tables: 44px row heights, right-aligned monetary values, inline quick-edit action trigger (Pencil button) on client subscription rows.",
+      "Export tool: One-click CSV/Excel export button generating ready-to-use tabular data formatted for Brazilian spreadsheets (separator: comma/semicolon)."
+    ],
+    "dos_and_donts": [
+      "Do: Always display monetary values in pt-BR currency format (R$ 1.250,00); clearly label system ownership with its designated color; allow filtering by single system or viewing consolidated 'Todos'.",
+      "Don't: Do not require user login or block any dashboard screen with auth screens; avoid cluttered rainbow interfaces outside the three designated system colors; avoid vague labels like 'ID 123' without client name and company CNPJ/trade name."
+    ]
+  },
+  "screens": [
+    "1. `/` Visão Geral: Consolidated executive dashboard answering 'Qual o status atual da receita e saúde das assinaturas de cada sistema?'; KPI cards (MRR consolidado, Assinantes Ativos, Inadimplência R$, Ticket Médio), filtro por sistema (Todos, CSGourmet, CSEmp, CSEmite), gráfico de receita por sistema, tabela de últimos pagamentos recebidos e alertas de cobrança; botão principal 'Exportar Relatório'.",
+    "2. `/cadastros` Cadastros & Assinaturas: Operational table of all subscribers answering 'Quem são os clientes ativos de cada sistema e quais seus planos?'; includes search, system filter, plan type, monthly price (R$), billing day (Vencimento), status (Ativo, Em Atraso, Cancelado), and action button to open 'Editar Assinatura' (modal to adjust price and due day); main action 'Novo Cliente'.",
+    "3. `/pagamentos` Últimos Pagamentos: Ledger answering 'Quais pagamentos foram processados ou estão pendentes/atrasados?'; filterable by payment method (Boleto, Pix, Cartão), status (Pago, Pendente, Atrasado), and date range, with quick action to mark as paid or send reminder via WhatsApp/email.",
+    "4. `/financeiro` Relatórios & Projeções Financeiras: Financial intelligence screen answering 'Como está nossa taxa de churn, inadimplência e projeção de receita para os próximos 6 meses?'; monthly MRR breakdown, churn analysis per system, delinquency bucket table with recoverability index, 6-month forecasting chart, and 'Exportar CSV/Excel'."
+  ],
+  "first_run": [
+    "Demo data: 25+ realistic Brazilian SaaS client records distributed across CSGourmet (pizzarias, restaurantes, bares), CSEmp (distribuidoras, comércios, lojas de materiais), and CSEmite (transportadoras, prestadores de serviços, autônomos); 40+ payment transactions with realistic BRL amounts (R$ 89,90 to R$ 499,00) and dates in 2025/2026.",
+    "No authentication or password barrier is presented, directly opening into the consolidated CS Hub operational view."
+  ]
+}

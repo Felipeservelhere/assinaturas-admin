@@ -1,0 +1,20 @@
+# CS Hub — Gestão de Assinaturas (SPEC)
+
+Painel administrativo (pt-BR, R$) para assinaturas de 3 sistemas: **CSGourmet (laranja #ea580c)**, **CSEmp (azul #2563eb)**, **CSEmite (verde #16a34a)**. Sem login (pedido do usuário: só o desenho por enquanto).
+
+## Páginas
+- `/` Visão Geral — KPIs (MRR, ativos, inadimplência, ticket médio), cards por sistema, gráfico 12 meses, alertas de cobrança (lembrete/baixar), últimos pagamentos.
+- `/cadastros` — tabela de clientes (busca, filtro status), sheet de detalhe com histórico, dialog "Ajustar assinatura" (plano, valor, dia de vencimento, status).
+- `/pagamentos` — cobranças (filtro status/forma/busca), baixar como pago, enviar lembrete (MOCK — nada é enviado).
+- `/financeiro` — MRR, recebido no mês, churn 6m, inadimplência, projeção 6 meses (pessimista/projetado/otimista/caixa), churn por sistema, faixas de atraso, export CSV/Excel.
+- Filtro global de sistema via `?sistema=CSGourmet|CSEmp|CSEmite` (pílulas no topo). "+ Novo Cliente" no header.
+
+## API (/api)
+- GET/POST `/clients`, GET/PATCH `/clients/{id}`, GET `/clients/{id}/payments`
+- GET `/payments?system&status&method&q`, POST `/payments/{id}/pay`, POST `/payments/{id}/remind` (mock)
+- GET `/dashboard?system`, GET `/finance?system`, GET `/export?dataset=clientes|pagamentos|mrr&format=csv|xlsx&system`
+
+## Dados
+- Collections `clients`, `payments` (datas como strings ISO). Seed automático no boot se `clients` vazio; reset manual: `cd /app/backend && python seed.py`.
+- Seed: 34 clientes (12 CSGourmet, 11 CSEmp, 11 CSEmite), histórico mensal de cobranças desde a criação de cada cliente.
+- PATCH de amount/plan também atualiza cobranças `pendente` do cliente. Baixar última cobrança atrasada volta cliente para `ativo`.
