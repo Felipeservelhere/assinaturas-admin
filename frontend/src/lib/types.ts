@@ -2,8 +2,9 @@
 export type SystemName = "CSGourmet" | "CSEmp" | "CSEmite";
 export type ClientStatus = "ativo" | "atrasado" | "cancelado";
 export type PaymentStatus = "pago" | "pendente" | "atrasado";
-export type PaymentMethod = "Pix" | "Boleto" | "Cartão" | "Dinheiro" | "Transferência" | "Cortesia" | "Outro";
-export type PaymentOrigin = "manual" | "boleto_auto" | "mercado_pago";
+export type PaymentMethod = "Pix" | "Boleto" | "Cartão" | "Dinheiro" | "Transferência" | "Cortesia" | "Mercado Pago" | "Outro";
+/** pix_auto = Pix da central Calory (gateway Sicoob), pago sozinho pelo cliente no sistema. */
+export type PaymentOrigin = "pix_auto" | "mercado_pago" | "boleto_auto" | "manual";
 
 export interface Client {
   id: string;
@@ -25,6 +26,22 @@ export interface Client {
   internal: boolean;
   trial: boolean;
   valid_until: string | null;
+  /** URL da logo da empresa no painel (null = sem logo, mostra o ícone) */
+  logo?: string | null;
+  /** como a cobrança é montada (o que dá para mudar em "plano") */
+  billing?: ClientBilling;
+}
+
+export type TipoCobranca = "tabela" | "combinado";
+export interface ClientBilling {
+  /** tabela = preço do plano; combinado = valor acertado com o cliente */
+  tipo: TipoCobranca;
+  /** nível do plano (só CSGourmet): basico | premium | avancado */
+  tier: string | null;
+  /** ciclo de cobrança (só CSGourmet): mensal | trimestral | semestral | anual */
+  ciclo: string | null;
+  /** preços da tabela por nível (CSGourmet) */
+  tabela: Record<string, number>;
 }
 
 export interface ClientCreate {
@@ -51,6 +68,11 @@ export interface ClientUpdate {
   rep_id?: string;
   accountant_id?: string;
   internal?: boolean;
+  /** nova data da licença (AAAA-MM-DD); "" = sem data */
+  valid_until?: string;
+  plan_tipo?: TipoCobranca;
+  plan_tier?: string;
+  plan_ciclo?: string;
 }
 
 export type LicenseBase = "pagamento" | "licenca";
@@ -61,6 +83,8 @@ export interface ManualPayment {
   method: PaymentMethod;
   months: number;
   base: LicenseBase;
+  /** valor líquido, se diferente do pago (opcional) */
+  net?: number;
 }
 
 export interface ManualPaymentResult {
@@ -133,6 +157,9 @@ export interface Payment {
   posted_by: string | null;
   receipt: string | null;
   canceled: boolean;
+  logo?: string | null;
+  /** id do lançamento à mão no painel (só esses podem ser cancelados) */
+  manual_id?: number | null;
 }
 
 export interface ReminderResult {
@@ -195,7 +222,8 @@ export interface RevenuePoint {
 }
 
 export interface MethodShare {
-  method: PaymentMethod;
+  /** "Como entrou": Pix automático, Mercado Pago, Boleto automático, Lançado à mão */
+  method: string;
   amount: number;
   share: number;
 }
@@ -205,6 +233,8 @@ export interface RevenueReport {
   total: number;
   points: RevenuePoint[];
   methods: MethodShare[];
+  /** o mesmo recebido, dividido por sistema (method = nome do sistema) */
+  systems?: MethodShare[];
 }
 
 export interface MrrPoint {
@@ -280,6 +310,11 @@ export interface LinhaPagamento {
   fica: number;
   representante_id: string | null;
   representante_nome: string;
+  logo?: string | null;
+  /** "Maringá/PR" */
+  cidade?: string;
+  /** % de comissão do representante nesta linha (10 = 10%) */
+  comissao_pct?: number | null;
 }
 export interface Inadimplente {
   empresa_id: string;
@@ -288,6 +323,7 @@ export interface Inadimplente {
   plano: string;
   mensalidade: number;
   validade: string | null;
+  cidade?: string;
 }
 export interface Fechamento {
   hoje: string;
@@ -298,4 +334,39 @@ export interface Fechamento {
   lista: LinhaPagamento[];
   inadimplentes: Inadimplente[];
   taxa_estimada: number;
+  /** planos que existem de verdade no painel (para o seletor) */
+  planos?: string[];
+}
+
+// ---- Quem pagou no mês anterior e ainda não pagou neste ----
+export interface NaoRenovou {
+  empresa_id: string;
+  nome: string;
+  sistema: SystemName;
+  plano: string;
+  cidade: string;
+  logo?: string | null;
+  representante_id: string | null;
+  representante_nome: string;
+  /** último pagamento do mês anterior */
+  pago_em: string;
+  valor_pago: number;
+  mensalidade: number;
+  validade: string | null;
+  /** dias além da validade (0 = ainda dentro do prazo) */
+  dias_atraso: number;
+  telefone: string;
+  email: string;
+}
+export interface Renovacao {
+  mes: string;
+  mes_anterior: string;
+  rotulo_mes: string;
+  rotulo_anterior: string;
+  /** quantos clientes pagaram no mês anterior */
+  pagaram_anterior: number;
+  /** desses, quantos já pagaram neste mês */
+  renovaram: number;
+  pendentes: NaoRenovou[];
+  valor_em_aberto: number;
 }

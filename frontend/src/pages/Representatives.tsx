@@ -80,7 +80,7 @@ function RepClientsSheet({ rep, onClose }: { rep: RepresentativeStats | null; on
             <div className="space-y-2 px-4 pb-8">
               {rows.map((c) => (
                 <div key={c.id} data-testid={`rep-client-${c.id}`} className="flex items-center gap-3 rounded-2xl border border-slate-100 p-3">
-                  <ClientAvatar name={c.name} size={38} />
+                  <ClientAvatar logo={c.logo} name={c.name} size={38} />
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-medium text-slate-900">{c.name}</p>
                     <div className="mt-1"><SystemPill system={c.system} /></div>

@@ -37,7 +37,7 @@ export default function ClientSheet({
             <SheetHeader>
               <div className="flex items-center gap-2"><SystemPill system={client.system} /><StatusBadge status={client.status} /></div>
               <div className="flex items-center gap-3">
-                <ClientAvatar name={client.name} size={48} />
+                <ClientAvatar logo={client.logo} name={client.name} size={48} />
                 <SheetTitle data-testid="client-sheet-name" className="text-xl">{client.name}</SheetTitle>
               </div>
               <SheetDescription>{client.document} · cliente desde {dateBR(client.created_at)}</SheetDescription>

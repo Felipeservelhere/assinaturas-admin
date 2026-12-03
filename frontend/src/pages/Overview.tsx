@@ -2,20 +2,28 @@ import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import type { LucideIcon } from "lucide-react";
-import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, BarChart3, CalendarDays, Check, CreditCard, Rocket, Users, Wallet } from "lucide-react";
+import { AlertCircle, ArrowDown, ArrowRight, ArrowUp, BarChart3, CalendarDays, Check, CreditCard, Receipt, Rocket, Users, Wallet } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
 import { apiGet } from "@/lib/api";
 import { brl, brlCompact, dateBR, pct, SYSTEM_BY_NAME, scopeQuery, useSystemScope } from "@/lib/systems";
-import { StatusBadge, SystemPill } from "@/components/cs";
+import { StatusBadge, SystemLogo, SystemPill } from "@/components/cs";
 import { ClientAvatar } from "@/components/ClientAvatar";
-import type { Dashboard, Period, RevenueReport } from "@/lib/types";
+import type { Dashboard, PaymentOrigin, Period, RevenueReport, SystemName } from "@/lib/types";
 
 const PERIOD_LABEL: Record<Period, string> = { "7d": "Últimos 7 dias", "30d": "Últimos 30 dias", "90d": "Últimos 90 dias", "1a": "Últimos 12 meses" };
 const PERIOD_TAB: Record<Period, string> = { "7d": "7D", "30d": "30D", "90d": "90D", "1a": "1A" };
-const METHOD_COLOR: Record<string, string> = { "Cartão": "#2563eb", Pix: "#f59e0b", Boleto: "#8b5cf6" };
-const METHOD_LABEL: Record<string, string> = { "Cartão": "Cartão de crédito", Pix: "PIX", Boleto: "Boleto" };
+const SELO_ORIGEM: Record<PaymentOrigin, { l: string; cls: string }> = {
+  pix_auto: { l: "Pix automático", cls: "bg-emerald-50 text-emerald-700" },
+  boleto_auto: { l: "Automático · Boleto", cls: "bg-violet-50 text-violet-700" },
+  manual: { l: "Manual", cls: "bg-amber-50 text-amber-700" },
+  mercado_pago: { l: "Mercado Pago", cls: "bg-sky-50 text-sky-700" },
+};
+// "Como entrou": automáticos com cor fixa; as formas lançadas à mão ("À mão · Dinheiro"…) em tons quentes.
+const FIXAS: Record<string, string> = { "Pix automático": "#10b981", "Boleto automático": "#8b5cf6" };
+const QUENTES = ["#f59e0b", "#ef4444", "#ec4899", "#f97316", "#a16207", "#0ea5e9", "#64748b", "#14b8a6"];
+const corForma = (nome: string, i: number) => FIXAS[nome] ?? QUENTES[i % QUENTES.length];
 
 function Spark({ data, color, id }: { data: number[]; color: string; id: string }) {
   const points = data.map((v, i) => ({ i, v }));
@@ -88,7 +96,11 @@ export default function Overview() {
   const ov1 = closed[closed.length - 1]?.overdue ?? 0;
   const ov0 = closed[closed.length - 2]?.overdue ?? 0;
   const lastPoint = r?.points[r.points.length - 1];
-  const totalMethods = r?.methods.reduce((a, m) => a + m.amount, 0) ?? 0;
+  // gráfico de pizza: por sistema (padrão) ou por forma de pagamento
+  const [divisao, setDivisao] = useState<"sis" | "forma">("sis");
+  const fatias = (divisao === "sis" ? r?.systems : r?.methods) ?? [];
+  const totalFatias = fatias.reduce((a, m) => a + m.amount, 0);
+  const corFatia = (nome: string, i: number) => (divisao === "sis" ? (SYSTEM_BY_NAME[nome as SystemName]?.color ?? "#94a3b8") : corForma(nome, i));
 
   return (
     <div className="rise-in space-y-6">
@@ -174,86 +186,101 @@ export default function Overview() {
         </div>
 
         <div data-testid="methods-card" className="rounded-2xl bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]">
-          <div className="flex items-center gap-2.5">
-            <Wallet className="size-5 text-slate-700" />
-            <h2 className="text-lg font-bold text-slate-900">Métodos de pagamento</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Wallet className="size-5 text-slate-700" />
+              <h2 className="text-lg font-bold text-slate-900">Recebido</h2>
+            </div>
+            <div className="inline-flex rounded-xl bg-slate-100 p-0.5" role="tablist" aria-label="Dividir por">
+              {([["sis", "Por sistema"], ["forma", "Por forma"]] as const).map(([v, l]) => (
+                <button key={v} role="tab" aria-selected={divisao === v} data-testid={`pizza-${v}`} onClick={() => setDivisao(v)}
+                  className={cn("rounded-[10px] px-3 py-1 text-[12.5px] font-semibold transition-colors", divisao === v ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>
+                  {l}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="mt-4 flex flex-col items-center gap-6 sm:flex-row">
             <div className="relative size-[180px] shrink-0">
-              {r && totalMethods > 0 ? (
+              {r && totalFatias > 0 ? (
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie data={r.methods} dataKey="amount" nameKey="method" innerRadius={52} outerRadius={84} paddingAngle={2} stroke="none" startAngle={90} endAngle={-270}>
-                      {r.methods.map((m) => <Cell key={m.method} fill={METHOD_COLOR[m.method]} />)}
+                    <Pie data={fatias} dataKey="amount" nameKey="method" innerRadius={52} outerRadius={84} paddingAngle={2} stroke="none" startAngle={90} endAngle={-270}>
+                      {fatias.map((m, i) => <Cell key={m.method} fill={corFatia(m.method, i)} />)}
                     </Pie>
-                    <Tooltip formatter={(value: number, name: string) => [brl(value), METHOD_LABEL[name] ?? name]} contentStyle={{ borderRadius: 10, fontSize: 12 }} />
+                    <Tooltip formatter={(value: number, name: string) => [brl(value), name]} contentStyle={{ borderRadius: 10, fontSize: 12 }} />
                   </PieChart>
                 </ResponsiveContainer>
               ) : <div className="size-full rounded-full border-[28px] border-slate-100" />}
               <div className="pointer-events-none absolute inset-0 grid place-items-center text-center">
                 <span>
                   <span className="block text-[11px] text-slate-500">Total</span>
-                  <span className="tnum block text-sm font-bold text-slate-900">{r ? brlCompact(r.total) : "—"}</span>
+                  <span className="tnum block text-sm font-bold text-slate-900">{r ? brlCompact(totalFatias) : "—"}</span>
                 </span>
               </div>
             </div>
-            <ul className="w-full space-y-4">
-              {(r?.methods ?? []).map((m) => (
+            <ul className="w-full space-y-3.5">
+              {fatias.map((m, i) => (
                 <li key={m.method} data-testid={`method-${m.method}`} className="flex items-center justify-between gap-3 text-[15px]">
-                  <span className="flex items-center gap-2.5 text-slate-700">
-                    <span className="size-2.5 rounded-full" style={{ backgroundColor: METHOD_COLOR[m.method] }} />
-                    {METHOD_LABEL[m.method]}
+                  <span className="flex min-w-0 items-center gap-2.5 text-slate-700">
+                    {divisao === "sis" && m.method in SYSTEM_BY_NAME
+                      ? <SystemLogo system={m.method as SystemName} size={20} />
+                      : <span className="size-2.5 shrink-0 rounded-full" style={{ backgroundColor: corFatia(m.method, i) }} />}
+                    <span className="truncate">{m.method}</span>
                   </span>
-                  <span className="tnum font-bold text-slate-900">{pct(m.share)}</span>
+                  <span className="tnum shrink-0 text-right"><b className="text-slate-900">{pct(m.share)}</b><small className="ml-1.5 text-slate-500">{brlCompact(m.amount)}</small></span>
                 </li>
               ))}
+              {r && fatias.length === 0 && <li className="text-sm text-slate-500">Nada recebido no período.</li>}
             </ul>
           </div>
         </div>
       </section>
 
       <section className="grid grid-cols-1 gap-4 xl:grid-cols-[1.55fr_1fr]">
-        <div data-testid="recent-subscriptions" className="rounded-2xl bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]">
+        <div data-testid="recent-payments" className="rounded-2xl bg-white p-6 shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]">
           <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2.5">
-              <Users className="size-5 text-slate-700" />
-              <h2 className="text-lg font-bold text-slate-900">Assinaturas recentes</h2>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <Receipt className="size-5 shrink-0 text-slate-700" />
+              <h2 className="truncate text-lg font-bold text-slate-900">Pagamentos recentes</h2>
             </div>
-            <button data-testid="see-all-subscriptions" onClick={() => navigate({ pathname: "/cadastros", search })} className="flex items-center gap-1.5 rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-600 transition-colors duration-150 hover:bg-blue-100">
-              Ver todas <ArrowRight className="size-4" />
+            <button data-testid="see-all-payments" onClick={() => navigate({ pathname: "/pagamentos", search })} className="flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg bg-blue-50 px-3 py-1.5 text-sm font-semibold text-blue-600 transition-colors duration-150 hover:bg-blue-100">
+              <span className="hidden sm:inline">Ver todos</span> <ArrowRight className="size-4" />
             </button>
           </div>
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full table-fixed text-sm">
+              <colgroup><col /><col className="hidden w-[118px] sm:table-column" /><col className="hidden w-[140px] sm:table-column" /><col className="hidden w-[96px] sm:table-column" /><col className="w-[92px] sm:w-[100px]" /></colgroup>
               <thead>
                 <tr className="border-b border-slate-100 text-left text-slate-500">
                   <th className="py-2.5 pr-3 font-medium">Cliente</th>
-                  <th className="px-3 font-medium">Sistema</th>
-                  <th className="px-3 font-medium">Plano</th>
-                  <th className="px-3 font-medium">Valor</th>
-                  <th className="px-3 font-medium">Status</th>
-                  <th className="pl-3 font-medium">Renovação</th>
+                  <th className="hidden px-3 font-medium sm:table-cell">Sistema</th>
+                  <th className="hidden px-3 font-medium sm:table-cell">Como entrou</th>
+                  <th className="hidden px-3 font-medium sm:table-cell">Pago em</th>
+                  <th className="pl-3 text-right font-medium">Valor</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
-                {!d && <tr><td colSpan={6} className="py-10 text-center text-slate-500">Carregando…</td></tr>}
-                {d?.recent_clients.map((c) => {
-                  return (
-                    <tr key={c.id} data-testid={`recent-client-${c.id}`} className="h-14 transition-colors hover:bg-slate-50/70">
-                      <td className="pr-3">
-                        <span className="flex items-center gap-3">
-                          <ClientAvatar name={c.name} size={36} />
-                          <span className="font-medium whitespace-nowrap text-slate-900">{c.name}</span>
-                        </span>
-                      </td>
-                      <td className="px-3"><SystemPill system={c.system} /></td>
-                      <td className="px-3 whitespace-nowrap text-slate-700">Plano {c.plan}</td>
-                      <td className="tnum px-3 whitespace-nowrap text-slate-700">{brl(c.amount)}/mês</td>
-                      <td className="px-3"><StatusBadge status={c.status} /></td>
-                      <td className="tnum pl-3 text-slate-700">{c.status === "cancelado" ? "—" : dateBR(c.next_due)}</td>
-                    </tr>
-                  );
-                })}
+                {!d && <tr><td colSpan={5} className="py-10 text-center text-slate-500">Carregando…</td></tr>}
+                {d && d.recent_payments.length === 0 && <tr><td colSpan={5} className="py-10 text-center text-slate-500">Nenhum pagamento recente.</td></tr>}
+                {d?.recent_payments.map((p) => (
+                  <tr key={p.id} data-testid={`recent-payment-${p.id}`} className="h-14 transition-colors hover:bg-slate-50/70">
+                    <td className="pr-3">
+                      <span className="flex min-w-0 items-center gap-3">
+                        <ClientAvatar logo={p.logo} name={p.client_name} size={36} />
+                        <span className="min-w-0"><span className="block truncate font-medium text-slate-900" title={p.client_name}>{p.client_name}</span><span className="tnum block text-[11px] text-slate-500 sm:hidden">{dateBR(p.paid_at)} · {p.system} · {SELO_ORIGEM[p.origin].l}</span></span>
+                      </span>
+                    </td>
+                    <td className="hidden px-3 sm:table-cell"><SystemPill system={p.system} /></td>
+                    <td className="hidden px-3 sm:table-cell">
+                      <span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", SELO_ORIGEM[p.origin].cls)}>
+                        {SELO_ORIGEM[p.origin].l}{p.origin === "manual" ? ` · ${p.method}` : ""}
+                      </span>
+                    </td>
+                    <td className="tnum hidden px-3 whitespace-nowrap text-slate-700 sm:table-cell">{dateBR(p.paid_at)}</td>
+                    <td className="tnum pl-3 text-right font-semibold whitespace-nowrap text-slate-900">{brl(p.amount)}</td>
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>

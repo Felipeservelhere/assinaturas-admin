@@ -10,8 +10,23 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="CS Hub — gestão de assinaturas do CSGourmet, CSEmp e CSEmite: pagamentos, cadastros, relatórios financeiros e projeções." />
     <title>CS Hub · Gestão de Assinaturas</title>
+    <meta name="theme-color" content="#0c1427" />
+    <style>
+      /* Splash shown before any JS runs; App removes it on mount. Pure CSS, no assets. */
+      #boot-loader { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #f5f7fb; font-family: system-ui, sans-serif; }
+      #boot-loader .b { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+      #boot-loader .dots { display: flex; gap: 8px; }
+      #boot-loader .dots i { width: 14px; height: 14px; border-radius: 999px; animation: boot 900ms ease-in-out infinite; }
+      #boot-loader .dots i:nth-child(1) { background: #ea580c; }
+      #boot-loader .dots i:nth-child(2) { background: #2563eb; animation-delay: 120ms; }
+      #boot-loader .dots i:nth-child(3) { background: #16a34a; animation-delay: 240ms; }
+      #boot-loader p { margin: 0; font-size: 13px; color: #64748b; letter-spacing: .02em; }
+      @keyframes boot { 0%, 100% { transform: translateY(0); opacity: .5; } 50% { transform: translateY(-8px); opacity: 1; } }
+      @media (prefers-reduced-motion: reduce) { #boot-loader .dots i { animation: none; opacity: 1; } }
+    </style>
   </head>
   <body>
+    <div id="boot-loader" aria-label="Carregando"><div class="b"><div class="dots"><i></i><i></i><i></i></div><p>Carregando CS Hub…</p></div></div>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

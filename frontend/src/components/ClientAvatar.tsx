@@ -4,6 +4,7 @@ import {
   Store, Truck, User, UtensilsCrossed, Wheat, Wrench, Zap,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
+import { useState } from "react";
 import { cn } from "@/lib/utils";
 
 // Simulated brand marks: each demo client gets a business-type icon on its own gradient.
@@ -32,8 +33,22 @@ export function brandFor(name: string) {
   return { icon, from, to };
 }
 
-export function ClientAvatar({ name, size = 36, className }: { name: string; size?: number; className?: string }) {
+/** Logo real da empresa (do painel) quando existe; se não houver ou falhar, o ícone colorido. */
+export function ClientAvatar({ name, size = 36, className, logo }: { name: string; size?: number; className?: string; logo?: string | null }) {
+  const [falhou, setFalhou] = useState(false);
   const { icon: Icon, from, to } = brandFor(name);
+  if (logo && !falhou) {
+    return (
+      <span
+        data-testid="client-avatar"
+        title={name}
+        className={cn("relative inline-grid shrink-0 place-items-center overflow-hidden rounded-[30%] bg-white ring-1 ring-slate-200 shadow-[0_4px_10px_-6px_rgba(15,23,42,0.35)]", className)}
+        style={{ width: size, height: size }}
+      >
+        <img src={logo} alt="" loading="lazy" decoding="async" onError={() => setFalhou(true)} className="fade-in size-full object-contain p-[8%]" />
+      </span>
+    );
+  }
   return (
     <span
       data-testid="client-avatar"

@@ -73,10 +73,10 @@ function OfficeCard({ a, open, onToggle, onEdit }: { a: AccountantWithClients; o
         <div className="min-w-0 flex-1">
           <p className="text-base font-semibold text-slate-900">{a.name}</p>
           <p className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-500">
-            <span>{a.contact || "—"}</span>
-            <span className="flex items-center gap-1"><MapPin className="size-3.5" />{a.city || "—"}</span>
+            {a.contact && <span>{a.contact}</span>}
+            {a.city && <span className="flex items-center gap-1"><MapPin className="size-3.5" />{a.city}</span>}
             {a.phone && <span className="flex items-center gap-1"><Phone className="size-3.5" />{a.phone}</span>}
-            {a.email && <span className="hidden items-center gap-1 md:flex"><Mail className="size-3.5" />{a.email}</span>}
+            {a.email && <span className="flex min-w-0 items-center gap-1"><Mail className="size-3.5" />{a.email}</span>}
           </p>
         </div>
         <div className="flex items-center gap-6">
@@ -98,7 +98,7 @@ function OfficeCard({ a, open, onToggle, onEdit }: { a: AccountantWithClients; o
           <div className="grid grid-cols-1 gap-2 lg:grid-cols-2">
             {a.clients.map((c) => (
               <div key={c.id} data-testid={`accountant-client-${c.id}`} className="group flex items-center gap-3 rounded-2xl border border-slate-100 p-3 transition-[border-color,background-color] duration-150 hover:border-slate-200 hover:bg-slate-50/60">
-                <ClientAvatar name={c.name} size={40} />
+                <ClientAvatar logo={c.logo} name={c.name} size={40} />
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-medium text-slate-900">{c.name}</p>
                   <div className="mt-1 flex items-center gap-2">

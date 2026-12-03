@@ -1,14 +1,20 @@
-import { NavLink, Outlet, useLocation, useNavigate } from "react-router-dom";
+import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { AvisosSino } from "@/components/Avisos";
 import { useQuery } from "@tanstack/react-query";
-import { motion } from "motion/react";
 import type { LucideIcon } from "lucide-react";
-import { Bell, Briefcase, Calculator, ChevronDown, CreditCard, FileBarChart, LayoutDashboard, Users } from "lucide-react";
+import { Calculator, CreditCard, FileBarChart, LayoutDashboard, LogOut, Users, UsersRound } from "lucide-react";
 import { Toaster } from "@/components/ui/sonner";
 import { cn } from "@/lib/utils";
 import { apiGet } from "@/lib/api";
 import { brl, SYSTEMS, useSystemScope } from "@/lib/systems";
 import { SystemLogo } from "@/components/cs";
-import type { Dashboard } from "@/lib/types";
+import { TopProgress } from "@/components/Loader";
+import { prefetchPage } from "@/lib/pages";
+import { logout, useSessao } from "@/lib/session";
+
+const PAPEL: Record<string, string> = { dono: "Dono", admin: "Administrador", operador: "Operador" };
+const iniciais = (nome: string) => nome.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("") || "?";
+const warm = (to: string) => ({ onMouseEnter: () => prefetchPage(to), onFocus: () => prefetchPage(to), onTouchStart: () => prefetchPage(to) });
 
 interface NavItem { to: string; label: string; icon: LucideIcon; id: string }
 
@@ -18,14 +24,14 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { to: "/", label: "Visão Geral", icon: LayoutDashboard, id: "overview" },
       { to: "/cadastros", label: "Assinaturas & Clientes", icon: Users, id: "clients" },
-      { to: "/pagamentos", label: "Cobranças", icon: CreditCard, id: "payments" },
+      { to: "/pagamentos", label: "Pagamentos", icon: CreditCard, id: "payments" },
       { to: "/financeiro", label: "Financeiro", icon: FileBarChart, id: "finance" },
     ],
   },
   {
     title: "Relacionamento",
     items: [
-      { to: "/representantes", label: "Representantes", icon: Briefcase, id: "reps" },
+      { to: "/equipe", label: "Equipe", icon: UsersRound, id: "team" },
       { to: "/contadores", label: "Contadores", icon: Calculator, id: "accountants" },
     ],
   },
@@ -77,6 +83,8 @@ function SideLink({ n, search }: { n: NavItem; search: string }) {
     <NavLink
       end={n.to === "/"}
       to={{ pathname: n.to, search }}
+      viewTransition
+      {...warm(n.to)}
       data-testid={`nav-${n.id}`}
       className={({ isActive }) =>
         cn("group relative flex items-center gap-3 rounded-2xl px-2.5 py-2 text-[14px] font-medium transition-colors duration-150",
@@ -85,13 +93,11 @@ function SideLink({ n, search }: { n: NavItem; search: string }) {
     >
       {({ isActive }) => (
         <>
-          {isActive && (
-            <motion.span
-              layoutId="nav-active"
-              className="absolute inset-0 rounded-2xl bg-gradient-to-r from-[#2563eb] to-[#4f46e5] shadow-[0_10px_24px_-10px_rgba(59,130,246,0.9)]"
-              transition={{ type: "spring", stiffness: 420, damping: 34 }}
-            />
-          )}
+          <span
+            aria-hidden
+            className={cn("absolute inset-0 rounded-2xl bg-gradient-to-r from-[#2563eb] to-[#4f46e5] shadow-[0_10px_24px_-10px_rgba(59,130,246,0.9)] transition-[opacity,transform] duration-300 ease-out",
+              isActive ? "scale-100 opacity-100" : "scale-[0.96] opacity-0")}
+          />
           <span className={cn("relative grid size-9 place-items-center rounded-xl transition-[background-color,transform] duration-200 group-hover:scale-105",
             isActive ? "bg-white/20" : "bg-white/[0.05] group-hover:bg-white/10")}>
             <n.icon className="size-[18px]" strokeWidth={2} />
@@ -105,13 +111,20 @@ function SideLink({ n, search }: { n: NavItem; search: string }) {
 
 export default function AppShell() {
   const { search } = useLocation();
-  const navigate = useNavigate();
-  const { data, isError } = useQuery({ queryKey: ["dashboard", null], queryFn: () => apiGet<Dashboard>("/dashboard") });
+  const { data, isError } = useQuery({ queryKey: ["shell"], queryFn: () => apiGet<{ mrr: number; overdue_count: number }>("/shell") });
   const dash = isError ? undefined : data;
+  const user = useSessao().data?.user;
+  const nome = user?.nome || user?.usuario || "";
+  // Cobranças e Financeiro só para quem tem a permissão "receita" no painel
+  const podeVer = (n: NavItem) =>
+    n.id === "payments" || n.id === "finance" ? !!user?.permissoes?.receita
+    : n.id === "team" ? !!user?.permissoes?.senhas
+    : true;
 
   return (
-    <div className="min-h-screen bg-[#f5f7fb]">
-      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[256px] flex-col overflow-hidden bg-gradient-to-b from-[#0c1427] via-[#0e1830] to-[#111d3a] text-slate-300 lg:flex">
+    <div className="min-h-screen bg-[#f5f7fb] print:bg-white">
+      <TopProgress />
+      <aside className="fixed inset-y-0 left-0 z-40 hidden w-[256px] print:!hidden flex-col overflow-hidden bg-gradient-to-b from-[#0c1427] via-[#0e1830] to-[#111d3a] text-slate-300 lg:flex">
         <div className="pointer-events-none absolute -top-24 -left-16 size-64 rounded-full bg-blue-600/25 blur-3xl" />
         <div className="pointer-events-none absolute bottom-10 -right-24 size-64 rounded-full bg-orange-500/10 blur-3xl" />
 
@@ -119,7 +132,7 @@ export default function AppShell() {
           <LogoTrio size={30} />
           <span className="min-w-0">
             <span className="block text-[16px] leading-none font-semibold tracking-tight text-white">CS Hub</span>
-            <span className="tnum mt-1 block truncate text-[11px] text-slate-400">{dash ? `${brl(dash.summary.mrr)}/mês` : "Assinaturas"}</span>
+            <span className="tnum mt-1 block truncate text-[11px] text-slate-400">{dash ? `${brl(dash.mrr)}/mês` : "Assinaturas"}</span>
           </span>
         </NavLink>
 
@@ -128,7 +141,7 @@ export default function AppShell() {
             <div key={g.title}>
               <p className="px-3 pb-2 text-[10.5px] font-semibold tracking-[0.16em] text-slate-500 uppercase">{g.title}</p>
               <nav className="flex flex-col gap-1">
-                {g.items.map((n) => <SideLink key={n.to} n={n} search={search} />)}
+                {g.items.filter(podeVer).map((n) => <SideLink key={n.to} n={n} search={search} />)}
               </nav>
             </div>
           ))}
@@ -136,47 +149,43 @@ export default function AppShell() {
 
         <div className="relative space-y-3 p-4">
           <div data-testid="sidebar-profile" className="flex items-center gap-3 rounded-2xl px-2 py-2">
-            <span className="grid size-9 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-bold text-white ring-2 ring-white/10">AD</span>
-            <span className="min-w-0">
-              <span className="block text-sm font-medium text-white">Administrador</span>
-              <span className="block truncate text-[11px] text-slate-500">admin@cshub.com.br</span>
+            <span className="grid size-9 shrink-0 place-items-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-xs font-bold text-white ring-2 ring-white/10">{iniciais(nome)}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-sm font-medium text-white">{nome}</span>
+              <span className="block truncate text-[11px] text-slate-500">{PAPEL[user?.papel ?? ""] ?? ""}</span>
             </span>
+            <button data-testid="logout" title="Sair" onClick={() => void logout()}
+              className="grid size-8 shrink-0 place-items-center rounded-lg text-slate-400 hover:bg-white/10 hover:text-white">
+              <LogOut className="size-4" />
+            </button>
           </div>
         </div>
       </aside>
 
-      <div className="lg:pl-[256px]">
-        <header className="sticky top-0 z-30 border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
+      <div className="lg:pl-[256px] print:!pl-0">
+        <header className="sticky top-0 z-30 print:hidden border-b border-slate-200/70 bg-white/85 backdrop-blur-md">
           <div className="mx-auto flex h-16 max-w-[1400px] items-center gap-3 px-4 sm:px-8">
             <span className="lg:hidden"><LogoTrio size={26} ring="ring-white" /></span>
             <ScopeSwitcher />
             <div className="ml-auto flex items-center gap-2 sm:gap-4">
-              <button
-                data-testid="notifications-button"
-                title="Cobranças em atraso"
-                onClick={() => navigate({ pathname: "/pagamentos", search })}
-                className="relative grid size-10 place-items-center rounded-full text-slate-600 transition-colors duration-150 hover:bg-slate-100"
-              >
-                <Bell className="size-5" />
-                {dash && dash.summary.overdue_count > 0 && (
-                  <span data-testid="notifications-badge" className="absolute top-1.5 right-1.5 grid min-w-4 place-items-center rounded-full bg-red-500 px-1 text-[10px] font-bold text-white ring-2 ring-white">
-                    {dash.summary.overdue_count}
-                  </span>
-                )}
-              </button>
+              <AvisosSino />
               <div data-testid="user-menu" className="flex items-center gap-2.5">
-                <span className="grid size-9 place-items-center rounded-full bg-blue-100 text-sm font-semibold text-blue-700">AD</span>
-                <span className="hidden text-sm font-medium text-slate-700 sm:block">Administrador</span>
-                <ChevronDown className="hidden size-4 text-slate-400 sm:block" />
+                <span className="grid size-9 place-items-center rounded-full bg-blue-100 text-sm font-semibold text-blue-700">{iniciais(nome)}</span>
+                <span className="hidden text-sm font-medium text-slate-700 sm:block">{nome}</span>
+                <button title="Sair" onClick={() => void logout()} className="grid size-9 place-items-center rounded-full text-slate-500 hover:bg-slate-100 lg:hidden">
+                  <LogOut className="size-4" />
+                </button>
               </div>
             </div>
           </div>
           <nav className="flex gap-1 overflow-x-auto px-4 pb-2 lg:hidden">
-            {ALL.map((n) => (
+            {ALL.filter(podeVer).map((n) => (
               <NavLink
                 key={n.to}
                 end={n.to === "/"}
                 to={{ pathname: n.to, search }}
+                viewTransition
+                {...warm(n.to)}
                 data-testid={`mobile-nav-${n.id}`}
                 className={({ isActive }) => cn("flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-medium text-slate-500", isActive && "bg-blue-600 text-white")}
               >
@@ -187,7 +196,7 @@ export default function AppShell() {
           </nav>
         </header>
 
-        <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-8">
+        <main className="mx-auto max-w-[1400px] px-4 py-8 sm:px-8 print:max-w-none print:p-0">
           <Outlet />
         </main>
       </div>

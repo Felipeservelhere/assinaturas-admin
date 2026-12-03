@@ -42,8 +42,8 @@ const STATUS: Record<ClientStatus | PaymentStatus, { label: string; cls: string;
 export function StatusBadge({ status }: { status: ClientStatus | PaymentStatus }) {
   const s = STATUS[status];
   return (
-    <span data-testid={`status-badge-${status}`} className={cn("inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium", s.cls)}>
-      <span className={cn("size-1.5 rounded-full", s.dot)} />
+    <span data-testid={`status-badge-${status}`} className={cn("inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-medium whitespace-nowrap", s.cls)}>
+      <span className={cn("size-1.5 shrink-0 rounded-full", s.dot)} />
       {s.label}
     </span>
   );

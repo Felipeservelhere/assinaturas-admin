@@ -1,19 +1,33 @@
-// Session boundary: auth is an httpOnly cookie the backend owns; the frontend's one
-// duty is wiping the react-query cache so one account's data never renders for the next.
+import { useEffect } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { carregarSessao, sair, SESSAO_EXPIROU, type Sessao } from "./csadmin";
 import { queryClient } from "./queryClient";
-import { apiPost } from "./api";
+import { limparCache } from "./adapter";
 
-// Call after every successful login/signup.
-export function beginSession(): void {
-  queryClient.clear();
+/** Who is logged into the real panel (GET api/me.php). user === null → show the login screen. */
+export function useSessao() {
+  const qc = useQueryClient();
+  const q = useQuery<Sessao>({ queryKey: ["sessao"], queryFn: carregarSessao, staleTime: 5 * 60_000, placeholderData: undefined });
+  useEffect(() => {
+    const expirou = () => {
+      qc.setQueryData<Sessao>(["sessao"], (s) => ({ user: null, sistemas: s?.sistemas ?? [] }));
+    };
+    window.addEventListener(SESSAO_EXPIROU, expirou);
+    return () => window.removeEventListener(SESSAO_EXPIROU, expirou);
+  }, [qc]);
+  return q;
 }
 
-// Call from every sign-out control; the hard redirect resets all in-memory state.
-export async function endSession(redirectTo: string = "/login"): Promise<void> {
+export async function logout() {
   try {
-    await apiPost("/auth/logout");
+    await sair();
   } finally {
-    queryClient.clear();
-    window.location.assign(redirectTo);
+    // cached data outlives logout otherwise
+    limparCache();
+    // Não usar queryClient.clear(): ele solta a consulta "sessao" de quem a observa (useSessao) e a
+    // tela nunca volta para o login. Apaga só o resto e troca o valor da sessão no lugar.
+    await queryClient.cancelQueries();
+    queryClient.removeQueries({ predicate: (q) => q.queryKey[0] !== "sessao" });
+    queryClient.setQueryData<Sessao>(["sessao"], { user: null, sistemas: [] });
   }
 }

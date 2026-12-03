@@ -1,283 +1,544 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ChevronLeft, ChevronRight, CircleDollarSign, Coins, HandCoins, Landmark, ListOrdered, PiggyBank, Receipt, Store, UserX } from "lucide-react";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { useNavigate } from "react-router-dom";
+import { AlertTriangle, ChevronRight, FileText, Layers, Loader2, Printer, Receipt, TrendingUp, Users, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiGet } from "@/lib/api";
-import { brl, dateBR, pct, PLANS, SYSTEM_BY_NAME, SYSTEMS, useSystemScope } from "@/lib/systems";
+import { linkPainel } from "@/lib/csadmin";
+import { presetInicialFinanceiro } from "@/lib/adapter";
+import { brl, dateBR, SYSTEM_BY_NAME, useSystemScope } from "@/lib/systems";
 import { useReps } from "@/lib/lookups";
-import { PageHeader, SystemLogo, SystemPill } from "@/components/cs";
-import { ClientAvatar, PersonAvatar } from "@/components/ClientAvatar";
+import { SystemLogo } from "@/components/cs";
+import { ClientAvatar } from "@/components/ClientAvatar";
 import FinanceIndicators from "@/components/FinanceIndicators";
-import type { Fechamento, LinhaRepresentante, PaymentOrigin, PeriodPreset } from "@/lib/types";
+import Renovacao from "@/components/Renovacao";
+import { Numero } from "@/components/Numero";
+import { PdfModal, type PdfPedido } from "@/components/PdfModal";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import type { Fechamento, LinhaPagamento, PeriodPreset, SystemName } from "@/lib/types";
 
-const PRESETS: { v: PeriodPreset; l: string }[] = [
+/*
+ * Financeiro no MESMO desenho da tela do painel Calory (CSAdmin/app/tela-financeiro.js):
+ * cartão do foco + períodos, filtros, a chave do automático, quatro números grandes, a faixa
+ * "de qual produto veio", três formas de ver (representante, sistema, lista) e a central de
+ * relatórios em PDF. Diferenças pedidas: a chave é "só Pix automático × todos" (padrão: só Pix),
+ * até o dia 10 abre no mês passado, e há um Imprimir fixo no topo.
+ */
+
+const PERIODOS: { v: PeriodPreset; l: string }[] = [
   { v: "este_mes", l: "Este mês" }, { v: "mes_passado", l: "Mês passado" }, { v: "3_meses", l: "3 meses" },
-  { v: "este_ano", l: "Este ano" }, { v: "custom", l: "Datas" },
+  { v: "este_ano", l: "Este ano" }, { v: "custom", l: "Datas…" },
 ];
-const MESES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
-const ORIGIN: Record<PaymentOrigin, { l: string; cls: string }> = {
-  mercado_pago: { l: "Mercado Pago", cls: "bg-sky-50 text-sky-700" },
-  boleto_auto: { l: "Automático · Boleto", cls: "bg-violet-50 text-violet-700" },
-  manual: { l: "Manual", cls: "bg-amber-50 text-amber-700" },
-};
-type Tab = "rep" | "sistema" | "lista" | "indicadores";
-const TABS: { v: Tab; l: string; icon: typeof Coins }[] = [
-  { v: "rep", l: "Por representante", icon: HandCoins }, { v: "sistema", l: "Por sistema", icon: Landmark },
-  { v: "lista", l: "Lista", icon: ListOrdered }, { v: "indicadores", l: "Indicadores", icon: CircleDollarSign },
-];
-const card = "rounded-2xl bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04),0_8px_24px_-12px_rgba(15,23,42,0.08)]";
+type Visao = "rep" | "sis" | "lista" | "nao" | "ind";
+/** Mês (AAAA-MM) deslocado n meses a partir de hoje. */
+function mesDeslocado(n: number): string {
+  const t = new Date();
+  const d = new Date(t.getFullYear(), t.getMonth() + n, 1);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+const LOGO_CALORY = "/entrada/logo-calory.png";
+const card = "rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
 
-const shiftMonth = (ym: string, n: number) => {
-  const [y, m] = ym.split("-").map(Number);
-  const t = y * 12 + (m - 1) + n;
-  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
-};
-const monthLabel = (ym: string) => `${MESES[Number(ym.slice(5, 7)) - 1]}/${ym.slice(0, 4)}`;
+const pctBR = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+const iniciais = (n: string) => n.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join("");
+/** Cor estável por nome — cada representante sempre com a mesma (igual ao painel). */
+function corDoNome(nome: string) {
+  let h = 0;
+  for (const c of nome) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return `oklch(62% .14 ${h})`;
+}
 
-function Money({ label, value, hint, icon: Icon, color, testId, strong }: { label: string; value?: number; hint?: string; icon: typeof Coins; color: string; testId: string; strong?: boolean }) {
+interface Tot { qtd: number; bruto: number; liquido: number; comissao: number; fica: number }
+const totais = (ls: LinhaPagamento[]): Tot => ls.reduce((t, l) => ({
+  qtd: t.qtd + 1, bruto: t.bruto + l.bruto, liquido: t.liquido + l.liquido, comissao: t.comissao + l.comissao, fica: t.fica + l.fica,
+}), { qtd: 0, bruto: 0, liquido: 0, comissao: 0, fica: 0 });
+
+const ORDEM: SystemName[] = ["CSGourmet", "CSEmite", "CSEmp"];
+const porSistema = (ls: LinhaPagamento[]) => ORDEM.map((s) => ({ sis: s, linhas: ls.filter((l) => l.sistema === s) })).filter((g) => g.linhas.length);
+
+interface GrupoRep { id: string; nome: string; pct: number | null; linhas: LinhaPagamento[] }
+function porRepresentante(ls: LinhaPagamento[]): GrupoRep[] {
+  const m = new Map<string, GrupoRep>();
+  for (const l of ls) {
+    const k = l.representante_id ?? "loja";
+    if (!m.has(k)) m.set(k, { id: k, nome: l.representante_nome, pct: l.comissao_pct ?? null, linhas: [] });
+    m.get(k)!.linhas.push(l);
+  }
+  return [...m.values()].sort((a, z) => {
+    if ((a.id === "loja") !== (z.id === "loja")) return a.id === "loja" ? 1 : -1;
+    return totais(z.linhas).comissao - totais(a.linhas).comissao || a.nome.localeCompare(z.nome, "pt-BR");
+  });
+}
+
+function Segmentado<T extends string>({ opcoes, atual, onChange, rotulo }: { opcoes: { v: T; l: string }[]; atual: T; onChange: (v: T) => void; rotulo: string }) {
   return (
-    <div data-testid={testId} className={cn(card, "p-5", strong && "ring-2 ring-offset-0")} style={strong ? { ["--tw-ring-color" as string]: `${color}55` } : undefined}>
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-500">{label}</p>
-        <span className="grid size-8 place-items-center rounded-lg" style={{ backgroundColor: `${color}14`, color }}><Icon className="size-4" /></span>
-      </div>
-      {value === undefined ? <div className="mt-2 h-8 w-28 animate-pulse rounded-lg bg-slate-100" /> : (
-        <p data-testid={`${testId}-value`} className="tnum mt-1 text-[26px] font-bold tracking-tight text-slate-900">{label.startsWith("Pagamentos") ? value : brl(value)}</p>
-      )}
-      {hint && <p className="mt-0.5 text-xs text-slate-500">{hint}</p>}
+    <div role="tablist" aria-label={rotulo} className="inline-flex flex-wrap rounded-xl bg-slate-100 p-1">
+      {opcoes.map((o) => (
+        <button key={o.v} type="button" role="tab" aria-selected={o.v === atual} data-testid={`seg-${o.v}`} onClick={() => onChange(o.v)}
+          className={cn("rounded-[10px] px-3.5 py-1.5 text-[13px] font-semibold transition-[background-color,color,box-shadow] duration-150",
+            o.v === atual ? "bg-white text-slate-900 shadow-[0_1px_3px_rgba(15,23,42,0.12)]" : "text-slate-500 hover:text-slate-800")}>
+          {o.l}
+        </button>
+      ))}
     </div>
   );
 }
 
-function RepCard({ r, active, onPick }: { r: LinhaRepresentante; active: boolean; onPick: () => void }) {
-  const loja = r.representante_id === null;
+function Chave({ on, onChange, cor = "#10b981", testId }: { on: boolean; onChange: () => void; cor?: string; testId?: string }) {
   return (
-    <button data-testid={`fin-rep-${r.representante_id ?? "loja"}`} onClick={onPick}
-      className={cn(card, "p-5 text-left transition-[transform,box-shadow] duration-200 hover:-translate-y-0.5", active && "ring-2 ring-blue-500")}>
-      <div className="flex items-center gap-3">
-        {loja ? <span className="grid size-11 place-items-center rounded-full bg-slate-900 text-white"><Store className="size-5" /></span> : <PersonAvatar name={r.nome} size={44} />}
-        <div className="min-w-0 flex-1">
-          <p className="truncate font-semibold text-slate-900">{r.nome}</p>
-          <p className="truncate text-xs text-slate-500">{r.regiao}</p>
-        </div>
-        <span className={cn("rounded-full px-2.5 py-1 text-xs font-bold", loja ? "bg-slate-100 text-slate-500" : "bg-blue-50 text-blue-700")}>{loja ? "sem comissão" : `${pct(r.percentual * 100)}`}</span>
-      </div>
-      <dl className="tnum mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-        <div><dt className="text-[11px] text-slate-500">Bruto</dt><dd className="font-semibold text-slate-900">{brl(r.bruto)}</dd></div>
-        <div><dt className="text-[11px] text-slate-500">Líquido</dt><dd className="font-semibold text-slate-900">{brl(r.liquido)}</dd></div>
-        <div><dt className="text-[11px] text-slate-500">Comissão</dt><dd className="font-bold text-blue-700">{brl(r.comissao)}</dd></div>
-        <div><dt className="text-[11px] text-slate-500">Fica p/ Calory</dt><dd className="font-bold text-emerald-700">{brl(r.fica)}</dd></div>
-      </dl>
-      <p className="mt-3 border-t border-slate-100 pt-3 text-xs text-slate-500"><b className="text-slate-800">{r.clientes_pagantes}</b> clientes pagaram · {r.pagamentos} pagamentos</p>
+    <button type="button" role="switch" aria-checked={on} data-testid={testId} onClick={onChange}
+      className="relative h-7 w-12 shrink-0 rounded-full transition-colors duration-200" style={{ backgroundColor: on ? cor : "#cbd5e1" }}>
+      <span className={cn("absolute top-0.5 left-0.5 size-6 rounded-full bg-white shadow transition-transform duration-200", on && "translate-x-5")} />
     </button>
   );
 }
 
+/** Barra fina dividida por sistema, na cor de cada produto. */
+function BarraSistemas({ linhas, grossa }: { linhas: LinhaPagamento[]; grossa?: boolean }) {
+  const grupos = porSistema(linhas);
+  if (!grupos.length) return null;
+  return (
+    <div className={cn("barra-cresce flex gap-0.5 overflow-hidden rounded-full", grossa ? "h-2.5" : "h-1.5")}>
+      {grupos.map((g) => (
+        <span key={g.sis} title={`${g.sis}: ${brl(totais(g.linhas).bruto)}`}
+          style={{ flexGrow: totais(g.linhas).bruto, backgroundColor: SYSTEM_BY_NAME[g.sis].color }} />
+      ))}
+    </div>
+  );
+}
+
+function NumeroGrande({ rotulo, valor, numero, nota, tom, i = 0 }: { rotulo: string; valor: string; numero?: number; nota: string; tom?: "comissao" | "fica"; i?: number }) {
+  return (
+    <div style={{ "--i": i } as React.CSSProperties} className={cn(card, "stagger lift p-5", tom === "fica" && "border-emerald-200/80 bg-gradient-to-br from-emerald-50/80 to-white")}>
+      <p className="text-[11px] font-bold tracking-[0.08em] text-slate-500 uppercase">{rotulo}</p>
+      <p className={cn("tnum mt-1 text-[26px] leading-tight font-extrabold tracking-tight",
+        tom === "comissao" ? "text-orange-600" : tom === "fica" ? "text-emerald-600" : "text-slate-800")}>{numero !== undefined ? <Numero valor={numero} formato={brl} /> : valor}</p>
+      <p className="mt-1 text-xs text-slate-500">{nota}</p>
+    </div>
+  );
+}
+
+/** Linha de recebimento (dentro dos cartões, das seções e da lista). */
+function LinhaReceb({ l, mostrarRep = true, onAbrir }: { l: LinhaPagamento; mostrarRep?: boolean; onAbrir: (l: LinhaPagamento) => void }) {
+  const sub = [l.cidade || null, mostrarRep ? l.representante_nome : null, l.plano && l.plano !== "—" ? l.plano : null].filter(Boolean).join(" · ");
+  const selo = l.origem === "manual" ? `à mão · ${l.metodo}` : l.origem === "boleto_auto" ? "boleto" : l.origem === "mercado_pago" ? "Mercado Pago" : null;
+  return (
+    <button type="button" onClick={() => onAbrir(l)} data-testid={`fin-linha-${l.id}`}
+      className="grid w-full grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 px-4 py-2.5 text-left transition-colors hover:bg-slate-50 sm:grid-cols-[minmax(0,1fr)_110px_120px_96px]">
+      <span className="flex min-w-0 items-center gap-3">
+        <ClientAvatar logo={l.logo} name={l.empresa_nome} size={34} />
+        <span className="min-w-0">
+          <span className="block truncate text-[14px] font-semibold text-slate-900">{l.empresa_nome}</span>
+          <span className="block truncate text-[12px] text-slate-500">{sub}</span>
+        </span>
+      </span>
+      <span className="tnum hidden text-[13px] text-slate-600 sm:block">
+        {dateBR(l.quando)}
+        {selo && <span className="mt-0.5 block w-fit rounded-full bg-amber-50 px-1.5 text-[10px] font-semibold text-amber-700">{selo}</span>}
+      </span>
+      <span className="tnum text-right">
+        <span className="block text-[14px] font-bold text-slate-900">{brl(l.bruto)}</span>
+        {/* líquido só quando há taxa (Mercado Pago); no Pix e no lançado à mão é o mesmo valor */}
+        {l.bruto - l.liquido > 0.004 && <span className="block text-[12px] text-slate-500">líq. {brl(l.liquido)}{l.liquido_estimado ? "*" : ""}</span>}
+      </span>
+      <span className="tnum text-right">
+        {l.comissao ? (
+          <><span className="block text-[14px] font-bold text-orange-600">{brl(l.comissao)}</span><span className="block text-[12px] text-slate-500">{pctBR(l.comissao_pct ?? 0)}</span></>
+        ) : <span className="text-[12px] text-slate-400">sem comissão</span>}
+      </span>
+    </button>
+  );
+}
+
+function CartaoRep({ g, todos, indice, onVer, onFechamento }: {
+  g: GrupoRep; todos: boolean; indice: number; onVer: () => void; onFechamento: () => void;
+}) {
+  const t = totais(g.linhas);
+  const loja = g.id === "loja";
+  const cor = loja ? "#2563eb" : corDoNome(g.nome);
+  const clientes = new Set(g.linhas.map((l) => l.empresa_id)).size;
+  const grupos = porSistema(g.linhas);
+  return (
+    <article data-testid={`fin-rep-${g.id}`} className={cn(card, "stagger lift overflow-hidden")}
+      style={{ "--i": indice, background: `linear-gradient(180deg, color-mix(in oklab, ${cor} 9%, white) 0%, white 120px)` } as React.CSSProperties}>
+      <header className="flex items-start gap-3 p-4 pb-3">
+        {loja
+          ? <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white ring-1 ring-slate-200"><img src={LOGO_CALORY} alt="" className="w-9" /></span>
+          : <span className="grid size-12 shrink-0 place-items-center rounded-2xl text-[15px] font-bold text-white shadow-sm" style={{ backgroundColor: cor }}>{iniciais(g.nome)}</span>}
+        <div className="min-w-0 flex-1">
+          <p className="truncate text-[16px] font-bold text-slate-900">{g.nome}</p>
+          <p className="text-[12.5px] text-slate-500">{loja ? "venda direta · sem comissão" : `${pctBR(g.pct ?? 0)} sobre o líquido`}</p>
+        </div>
+        <div className="text-right">
+          <p className="text-[10.5px] font-bold tracking-[0.08em] text-slate-500 uppercase">{loja ? "Fica" : "Comissão"}</p>
+          <p className={cn("tnum text-[22px] leading-tight font-extrabold", loja ? "text-emerald-600" : "text-orange-600")}>{brl(loja ? t.fica : t.comissao)}</p>
+        </div>
+      </header>
+      <div className="grid grid-cols-2 gap-2 px-4 sm:grid-cols-4 lg:grid-cols-2 2xl:grid-cols-4">
+        {[["Clientes", String(clientes), ""], ["Recebido", brl(t.bruto), ""],
+          ...(t.bruto - t.liquido > 0.004 ? [["Líquido", brl(t.liquido), ""]] : [["Pagamentos", String(t.qtd), ""]]),
+          ["Fica p/ Calory", brl(t.fica), "text-emerald-600"]].map(([k, v, c]) => (
+          <div key={k} className="rounded-xl bg-slate-100/70 px-3 py-2">
+            <p className="text-[10px] font-bold tracking-[0.08em] text-slate-500 uppercase">{k}</p>
+            <p className={cn("tnum text-[14px] font-bold text-slate-900", c)}>{v}</p>
+          </div>
+        ))}
+      </div>
+      {todos && grupos.length > 0 && (
+        <div className="space-y-1.5 px-4 pt-3">
+          <BarraSistemas linhas={g.linhas} />
+          <div className="flex flex-wrap gap-x-4 gap-y-1">
+            {grupos.map((s) => (
+              <span key={s.sis} className="tnum flex items-center gap-1.5 text-[12px] text-slate-600">
+                <SystemLogo system={s.sis} size={16} />{s.linhas.length} · {brl(totais(s.linhas).bruto)}
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
+      <footer className="mt-3 flex items-center justify-between border-t border-slate-100 px-4 py-2.5">
+        <button type="button" onClick={onVer} data-testid={`fin-rep-abrir-${g.id}`}
+          className="flex items-center gap-1 text-[13px] font-semibold text-slate-700 hover:text-slate-950">
+          {`Ver ${t.qtd} recebimento${t.qtd === 1 ? "" : "s"}`}
+          <ChevronRight className="size-4" />
+        </button>
+        {!loja && (
+          <button type="button" onClick={onFechamento} title="Fechamento de comissão deste representante (PDF)"
+            className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-600 hover:text-slate-950">
+            <Receipt className="size-4" /> Fechamento
+          </button>
+        )}
+      </footer>
+    </article>
+  );
+}
+
+/** Recebimentos de um representante num modal no meio da tela, com Imprimir (PDF igual ao do painel). */
+function ModalRecebimentos({ g, periodo, onAbrir, onImprimir, onClose }: {
+  g: GrupoRep | null; periodo: string; onAbrir: (l: LinhaPagamento) => void; onImprimir: (g: GrupoRep) => void; onClose: () => void;
+}) {
+  const t = totais(g?.linhas ?? []);
+  const loja = g?.id === "loja";
+  return (
+    <Dialog open={g !== null} onOpenChange={(o: boolean) => !o && onClose()}>
+      <DialogContent showCloseButton data-testid="fin-modal-receb" className="flex max-h-[86vh] w-[min(760px,calc(100vw-1.5rem))] max-w-none flex-col gap-0 overflow-hidden p-0 sm:max-w-none">
+        {g && (
+          <>
+            <header className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-5 py-4 pr-12">
+              <div className="min-w-0 flex-1">
+                <DialogTitle className="truncate text-[17px] font-bold text-slate-900">{g.nome}</DialogTitle>
+                <DialogDescription className="text-[12.5px] text-slate-500">{periodo} · {t.qtd} recebimento{t.qtd === 1 ? "" : "s"}</DialogDescription>
+              </div>
+              <div className="tnum text-right">
+                <p className="text-[10.5px] font-bold tracking-[0.08em] text-slate-500 uppercase">Recebido</p>
+                <p className="text-[18px] leading-tight font-extrabold text-slate-900">{brl(t.bruto)}</p>
+              </div>
+              {!loja && (
+                <div className="tnum text-right">
+                  <p className="text-[10.5px] font-bold tracking-[0.08em] text-slate-500 uppercase">Comissão</p>
+                  <p className="text-[18px] leading-tight font-extrabold text-orange-600">{brl(t.comissao)}</p>
+                </div>
+              )}
+              <Button data-testid="fin-modal-imprimir" onClick={() => onImprimir(g)} className="h-10 rounded-xl px-4"><Printer className="size-4" /> Imprimir</Button>
+            </header>
+            <div className="min-h-0 flex-1 divide-y divide-slate-100 overflow-y-auto">
+              {g.linhas.map((l) => <LinhaReceb key={l.id} l={l} mostrarRep={false} onAbrir={onAbrir} />)}
+            </div>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function SecaoSistema({ sis, linhas, onAbrir }: { sis: SystemName; linhas: LinhaPagamento[]; onAbrir: (l: LinhaPagamento) => void }) {
+  const t = totais(linhas);
+  return (
+    <section className={cn(card, "overflow-hidden")} style={{ borderTop: `3px solid ${SYSTEM_BY_NAME[sis].color}` }}>
+      <header className="flex flex-wrap items-center gap-3 border-b border-slate-100 px-4 py-3">
+        <SystemLogo system={sis} size={26} />
+        <b className="text-[15px] text-slate-900">{sis}</b>
+        <span className="text-[13px] text-slate-500">{t.qtd} recebimento{t.qtd === 1 ? "" : "s"}</span>
+        <span className="tnum ml-auto flex flex-wrap gap-4 text-[13px] text-slate-500">
+          <span>Bruto <b className="text-slate-900">{brl(t.bruto)}</b></span>
+          <span>Comissão <b className="text-orange-600">{brl(t.comissao)}</b></span>
+          <span>Fica <b className="text-emerald-600">{brl(t.fica)}</b></span>
+        </span>
+      </header>
+      <div className="divide-y divide-slate-100">{linhas.map((l) => <LinhaReceb key={l.id} l={l} onAbrir={onAbrir} />)}</div>
+    </section>
+  );
+}
+
+/** Bloco da central de relatórios: "Ver e imprimir" abre o PDF no modal (lá tem baixar e compartilhar). */
+function TileRelatorio({ icone: Ic, cor, titulo, texto, opcoes, escopo, nome, onVer }: {
+  icone: typeof FileText; cor: string; titulo: string; texto: string; opcoes?: React.ReactNode; escopo: string; nome: string; onVer: () => void;
+}) {
+  return (
+    <div className={cn(card, "flex flex-col gap-2 p-4")}>
+      <span className="grid size-10 place-items-center rounded-xl" style={{ backgroundColor: `${cor}1a`, color: cor }}><Ic className="size-5" /></span>
+      <b className="text-[15px] text-slate-900">{titulo}</b>
+      <p className="text-[13px] text-slate-600">{texto}</p>
+      {opcoes}
+      <small className="text-[12px] font-semibold text-slate-500">{escopo}</small>
+      <div className="mt-auto pt-1">
+        <button type="button" onClick={onVer} data-testid={`rel-${nome}`}
+          className="flex h-10 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 text-[14px] font-semibold text-white transition-colors hover:bg-blue-700">
+          <Printer className="size-4" /> Ver e imprimir
+        </button>
+      </div>
+    </div>
+  );
+}
+
 export default function Finance() {
+  const navigate = useNavigate();
   const [scope] = useSystemScope();
   const reps = useReps();
-  const [preset, setPreset] = useState<PeriodPreset>("este_mes");
-  const [month, setMonth] = useState<string | null>(null);
+  const [preset, setPreset] = useState<PeriodPreset>(presetInicialFinanceiro);
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [rep, setRep] = useState("todos");
   const [plan, setPlan] = useState("todos");
-  const [origem, setOrigem] = useState<"todos" | "manual">("todos");
-  const [tab, setTab] = useState<Tab>("rep");
+  // Padrão: só o que entrou sozinho pelo Pix automático (central Calory / Sicoob).
+  const [soPix, setSoPix] = useState(true);
+  const [visao, setVisao] = useState<Visao>("rep");
+  // representante cujos recebimentos estão no modal (id do grupo; null = fechado)
+  const [verRep, setVerRep] = useState<string | null>(null);
+  const [agrupar, setAgrupar] = useState<"sistema" | "representante">(scope ? "representante" : "sistema");
+  const [modoCarteira, setModoCarteira] = useState<"resumo" | "completo">("resumo");
+  // PDF aberto no modal do meio da tela (null = fechado)
+  const [pdf, setPdf] = useState<PdfPedido | null>(null);
 
-  const qs = new URLSearchParams({ preset, origem });
-  if (preset === "mes" && month) qs.set("month", month);
+  const qs = new URLSearchParams({ preset, origem: soPix ? "pix_auto" : "todos" });
   if (preset === "custom" && start && end) { qs.set("start", start); qs.set("end", end); }
   if (scope) qs.set("system", scope);
   if (rep !== "todos") qs.set("rep", rep);
   if (plan !== "todos") qs.set("plan", plan);
-  const { data, isError, isLoading, refetch } = useQuery({ queryKey: ["fechamento", qs.toString()], queryFn: () => apiGet<Fechamento>(`/fechamento?${qs}`) });
+  const { data, isError, error, isFetching, refetch } = useQuery({ queryKey: ["fechamento", qs.toString()], queryFn: () => apiGet<Fechamento>(`/fechamento?${qs}`) });
   const d = isError ? undefined : data;
-  const t = d?.totais;
-  const baseMonth = month ?? d?.periodo.inicio.slice(0, 7) ?? null;
-  const step = (n: number) => { if (!baseMonth) return; setMonth(shiftMonth(baseMonth, n)); setPreset("mes"); };
-  const plans = Array.from(new Set((scope ? [scope] : SYSTEMS.map((s) => s.name)).flatMap((s) => PLANS[s].map((p) => p.name))));
-  const repLabel = rep === "todos" ? "Todos os representantes" : rep === "loja" ? "Loja (Calory)" : (reps.byId[rep]?.name ?? "—");
+  const linhas = useMemo(() => d?.lista ?? [], [d]);
+  const t = totais(linhas);
+  const taxas = t.bruto - t.liquido;
+  const nReps = new Set(linhas.filter((l) => l.comissao).map((l) => l.representante_id)).size;
+  const repLabel = rep === "todos" ? "todos os representantes" : rep === "loja" ? "Loja (Calory)" : (reps.byId[rep]?.name ?? "representante");
+  const nomeFoco = scope ?? "Todos os sistemas";
+  const visoes: { v: Visao; l: string }[] = [
+    { v: "rep", l: "Por representante" }, ...(scope ? [] : [{ v: "sis" as Visao, l: "Por sistema" }]),
+    { v: "lista", l: "Lista" }, { v: "nao", l: "Não renovaram" }, { v: "ind", l: "Indicadores" },
+  ];
+  const v = visoes.some((x) => x.v === visao) ? visao : "rep";
+
+  // relatórios em PDF do painel (os mesmos do painel antigo), com os filtros da tela
+  const urlRel = (tipo: string, extra: Record<string, string> = {}) => {
+    if (!d) return "";
+    const f = new URLSearchParams({ tipo, inline: "1", ...extra });
+    if (tipo !== "carteira") { f.set("de", d.periodo.inicio); f.set("ate", d.periodo.fim); }
+    if (scope) f.set("sistema", scope.toLowerCase());
+    if (rep !== "todos" && !("representante" in extra)) f.set("representante", rep === "loja" ? "__loja__" : rep);
+    if (soPix && tipo !== "carteira") f.set("manual", "nao"); // o PDF não separa só o Pix: tira os lançados à mão
+    return linkPainel(`api/relatorios.php?${f}`) ?? "";
+  };
+  const periodoTxt = d ? `${dateBR(d.periodo.inicio)} a ${dateBR(d.periodo.fim)}` : "";
+  const escopo = periodoTxt + (soPix ? " · sem os lançados à mão" : "");
+  const abrir = (l: LinhaPagamento) => navigate({ pathname: "/cadastros", search: `?busca=${encodeURIComponent(l.empresa_nome)}` });
+  const verPdf = (tipo: string, titulo: string, extra: Record<string, string> = {}, sub?: string) => {
+    const url = urlRel(tipo, extra);
+    if (url) setPdf({ url, titulo, nome: `${tipo}-${d?.periodo.inicio ?? ""}.pdf`, sub: sub ?? `${periodoTxt} · ${nomeFoco} · ${repLabel}` });
+  };
+  const grupos = useMemo(() => porRepresentante(linhas), [linhas]);
+  const grupoAberto = verRep ? (grupos.find((g) => g.id === verRep) ?? null) : null;
+  const imprimirRep = (g: GrupoRep) => {
+    setVerRep(null);
+    verPdf("recebimentos", `Recebimentos · ${g.nome}`, { representante: g.id === "loja" ? "__loja__" : g.id, agrupar: "sistema" }, `${periodoTxt} · ${g.nome}`);
+  };
+  const plans = d?.planos ?? [];
+  // "não renovaram": segue o filtro quando ele é um mês só (este mês / mês passado); nos outros períodos o mês é escolhido lá
+  const mesFiltro = preset === "este_mes" ? mesDeslocado(0) : preset === "mes_passado" ? mesDeslocado(-1) : null;
 
   return (
-    <div className="rise-in space-y-5">
-      <PageHeader title="Financeiro" subtitle={d ? `Fechamento de ${d.periodo.rotulo} · ${dateBR(d.periodo.inicio)} a ${dateBR(d.periodo.fim)}` : "Fechamento financeiro do período"} />
+    <div className="rise-in space-y-4" data-testid="financeiro" data-visao={v}>
+      {/* topo: foco + períodos + imprimir */}
+      <div className={cn(card, "flex flex-wrap items-center gap-3 p-3")}>
+        <div className="flex items-center gap-3 pr-2">
+          <span className="grid size-12 place-items-center rounded-2xl bg-white ring-1 ring-slate-200">
+            {scope ? <SystemLogo system={scope} size={30} /> : <img src={LOGO_CALORY} alt="" className="w-9" />}
+          </span>
+          <div>
+            <p className="text-[11px] font-bold tracking-[0.1em] text-slate-500 uppercase">Financeiro</p>
+            <p className="text-[17px] font-bold text-slate-900">{nomeFoco}</p>
+          </div>
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
+          <Segmentado opcoes={PERIODOS} atual={preset} onChange={setPreset} rotulo="Período" />
+        </div>
+      </div>
 
-      {/* period + filters — always visible */}
-      <div data-testid="fin-filters" className="sticky top-16 z-20 -mx-1 space-y-3 rounded-2xl border border-slate-200/70 bg-white/90 p-3 shadow-sm backdrop-blur-md">
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
-            {PRESETS.map((p) => (
-              <button key={p.v} data-testid={`fin-preset-${p.v}`} onClick={() => { setPreset(p.v); setMonth(null); }}
-                className={cn("rounded-lg px-3 py-1.5 text-sm font-medium transition-[background-color,color] duration-150", (preset === p.v || (p.v === "este_mes" && preset === "mes" && false)) ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-800")}>
-                {p.l}
-              </button>
-            ))}
-          </div>
-          <div className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white p-1">
-            <button data-testid="fin-month-prev" onClick={() => step(-1)} className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"><ChevronLeft className="size-4" /></button>
-            <span data-testid="fin-month-label" className={cn("min-w-[130px] text-center text-sm font-semibold capitalize", preset === "mes" ? "text-blue-700" : "text-slate-700")}>
-              {baseMonth ? monthLabel(baseMonth) : "—"}
-            </span>
-            <button data-testid="fin-month-next" onClick={() => step(1)} className="grid size-8 place-items-center rounded-lg text-slate-500 hover:bg-slate-100"><ChevronRight className="size-4" /></button>
-          </div>
-          {preset === "custom" && (
-            <div className="flex items-center gap-2 text-sm">
-              <input data-testid="fin-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} className="h-9 rounded-lg border border-slate-200 px-2" />
-              <span className="text-slate-400">até</span>
-              <input data-testid="fin-end" type="date" value={end} onChange={(e) => setEnd(e.target.value)} className="h-9 rounded-lg border border-slate-200 px-2" />
-            </div>
-          )}
+      {/* filtros */}
+      <div className="flex flex-wrap items-center gap-2">
+        {preset === "custom" && (
+          <>
+            <label className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-slate-500">De
+              <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="tnum bg-transparent text-slate-900 outline-none" /></label>
+            <label className="flex h-10 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-slate-500">Até
+              <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className="tnum bg-transparent text-slate-900 outline-none" /></label>
+          </>
+        )}
+        <label className="relative flex items-center">
+          <Users className="pointer-events-none absolute left-3 size-4 text-slate-400" />
+          <select data-testid="fin-rep-filter" value={rep} onChange={(e) => setRep(e.target.value)}
+            className="h-10 min-w-[210px] cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white pr-8 pl-9 text-[14px] text-slate-800 outline-none focus:border-blue-400">
+            <option value="todos">Todos os representantes</option>
+            <option value="loja">Loja (Calory)</option>
+            {reps.list.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </select>
+          <ChevronRight className="pointer-events-none absolute right-3 size-4 rotate-90 text-slate-400" />
+        </label>
+        <label className="relative flex items-center">
+          <Layers className="pointer-events-none absolute left-3 size-4 text-slate-400" />
+          <select data-testid="fin-plan-filter" value={plan} onChange={(e) => setPlan(e.target.value)}
+            className="h-10 min-w-[180px] cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white pr-8 pl-9 text-[14px] text-slate-800 outline-none focus:border-blue-400">
+            <option value="todos">Todos os planos</option>
+            {plans.map((p) => <option key={p} value={p}>{p}</option>)}
+          </select>
+          <ChevronRight className="pointer-events-none absolute right-3 size-4 rotate-90 text-slate-400" />
+        </label>
+        {isFetching && data && <span className="flex items-center gap-1.5 text-xs text-slate-400"><Loader2 className="size-3.5 animate-spin" /> atualizando</span>}
+        {/* o que o financeiro mais usa: escolhe o representante e imprime os recebimentos */}
+        <button type="button" data-testid="fin-print" disabled={!d} onClick={() => verPdf("recebimentos", "Recebimentos", { agrupar })}
+          title={`Recebimentos · ${periodoTxt} · ${repLabel}`}
+          className="ml-auto flex h-10 items-center gap-2 rounded-xl bg-blue-600 px-4 text-[14px] font-semibold text-white shadow-[0_8px_20px_-10px_rgba(37,99,235,0.9)] transition-colors hover:bg-blue-700 disabled:opacity-50">
+          <Printer className="size-4" /> Ver e imprimir recebimentos
+        </button>
+      </div>
+
+      {/* a chave do automático */}
+      <div className={cn(card, "flex items-center gap-4 p-4", !soPix && "border-amber-200 bg-amber-50/40")}>
+        <span className={cn("grid size-10 shrink-0 place-items-center rounded-xl", soPix ? "bg-emerald-50 text-emerald-600" : "bg-amber-100 text-amber-700")}>
+          {soPix ? <Zap className="size-5" /> : <Receipt className="size-5" />}
+        </span>
+        <div className="min-w-0 flex-1">
+          <p className="text-[15px] font-bold text-slate-800">{soPix ? "Mostrando só o Pix automático" : "Mostrando todos os recebimentos"}</p>
+          <p className="text-[13px] text-slate-500">{soPix
+            ? "O que entrou sozinho pelo Pix da central Calory. Mercado Pago, boleto e lançados à mão ficam fora da conta."
+            : "Pix automático, Mercado Pago, boleto automático e lançados à mão (Pix direto, dinheiro…)."}</p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <Select value={rep} onValueChange={(v: string) => setRep(v)}>
-            <SelectTrigger data-testid="fin-rep-filter" className="h-9 w-full rounded-lg sm:w-56"><SelectValue>{() => repLabel}</SelectValue></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos os representantes</SelectItem>
-              {reps.list.map((r) => <SelectItem key={r.id} value={r.id}>{r.name}</SelectItem>)}
-              <SelectItem value="loja">Loja (Calory)</SelectItem>
-            </SelectContent>
-          </Select>
-          <Select value={plan} onValueChange={(v: string) => setPlan(v)}>
-            <SelectTrigger data-testid="fin-plan-filter" className="h-9 w-full rounded-lg sm:w-44"><SelectValue>{(v) => (v === "todos" ? "Todos os planos" : (v as string))}</SelectValue></SelectTrigger>
-            <SelectContent>
-              <SelectItem value="todos">Todos os planos</SelectItem>
-              {plans.map((p) => <SelectItem key={p} value={p}>{p}</SelectItem>)}
-            </SelectContent>
-          </Select>
-          <div className="flex gap-1 rounded-lg bg-slate-100 p-1">
-            {(["todos", "manual"] as const).map((o) => (
-              <button key={o} data-testid={`fin-origem-${o}`} onClick={() => setOrigem(o)}
-                className={cn("rounded-md px-3 py-1 text-sm font-medium", origem === o ? "bg-white text-slate-900 shadow-sm" : "text-slate-500")}>
-                {o === "todos" ? "Tudo" : "Só lançados à mão"}
-              </button>
-            ))}
-          </div>
-        </div>
+        <Chave on={soPix} onChange={() => setSoPix(!soPix)} testId="fin-so-pix" />
       </div>
 
       {isError && (
         <div data-testid="fin-error" className="flex items-center justify-between gap-3 rounded-2xl border border-red-200 bg-red-50 px-5 py-4 text-sm text-red-800">
-          <span className="flex items-center gap-2"><AlertTriangle className="size-4" /> Não foi possível carregar o fechamento. Os números abaixo não estão disponíveis.</span>
-          <button onClick={() => refetch()} className="rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white">Tentar de novo</button>
+          <span className="flex items-center gap-2"><AlertTriangle className="size-4 shrink-0" /> {error instanceof Error && error.message ? error.message : "Não foi possível carregar o financeiro."}</span>
+          <button onClick={() => refetch()} className="shrink-0 rounded-lg bg-red-600 px-3 py-1.5 font-semibold text-white">Tentar de novo</button>
         </div>
       )}
 
-      <section className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-        <Money testId="fin-bruto" label="Bruto" value={t?.bruto} icon={Coins} color="#0f172a" />
-        <Money testId="fin-liquido" label="Líquido" value={t?.liquido} icon={Receipt} color="#2563eb" hint={t && t.estimados ? `* ${t.estimados} com líquido estimado` : "valores informados"} />
-        <Money testId="fin-comissao" label="Comissões a pagar" value={t?.comissao} icon={HandCoins} color="#8b5cf6" hint="% sobre o líquido" />
-        <Money testId="fin-fica" label="Fica para a Calory" value={t?.fica} icon={PiggyBank} color="#10b981" hint="líquido − comissão" strong />
-        <Money testId="fin-qtd" label="Pagamentos" value={t?.pagamentos} icon={ListOrdered} color="#f97316" hint={d?.periodo.rotulo} />
+      {/* inadimplentes do representante escolhido */}
+      {d && rep !== "todos" && rep !== "loja" && d.inadimplentes.length > 0 && (
+        <section className="overflow-hidden rounded-2xl border border-red-200 bg-red-50/50" data-testid="fin-inadimplentes">
+          <div className="flex items-center gap-3 px-4 py-3">
+            <AlertTriangle className="size-5 text-red-600" />
+            <div>
+              <b className="text-[14px] text-red-800">{d.inadimplentes.length} empresa{d.inadimplentes.length === 1 ? "" : "s"} de {repLabel} sem pagamento no período</b>
+              <p className="text-[12px] text-red-700/80">Nenhum recebimento em {d.periodo.rotulo}. Clique para abrir.</p>
+            </div>
+          </div>
+          <div className="divide-y divide-red-100 bg-white">
+            {d.inadimplentes.map((i) => (
+              <button key={i.empresa_id} onClick={() => navigate({ pathname: "/cadastros", search: `?busca=${encodeURIComponent(i.empresa_nome)}` })}
+                className="flex w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-red-50/50">
+                <ClientAvatar name={i.empresa_nome} size={32} />
+                <span className="min-w-0 flex-1"><b className="block truncate text-[14px] text-slate-900">{i.empresa_nome}</b><small className="text-[12px] text-slate-500">{i.cidade || i.sistema}</small></span>
+                <span className="tnum text-right"><b className="block text-[14px]">{brl(i.mensalidade)}</b><small className="text-[12px] text-slate-500">licença até {dateBR(i.validade)}</small></span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* números do topo */}
+      <section className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2 transition-opacity", taxas > 0.004 ? "xl:grid-cols-4" : "lg:grid-cols-3", isFetching && data && "opacity-70")}>
+        <NumeroGrande i={0} rotulo="Recebido" valor={d ? brl(t.bruto) : "…"} numero={d ? t.bruto : undefined} nota={`${t.qtd} recebimento${t.qtd === 1 ? "" : "s"}${t.qtd ? ` · ticket médio ${brl(t.bruto / t.qtd)}` : ""}`} />
+        {/* o líquido só difere quando entra Mercado Pago (taxa); no Pix automático é o mesmo valor */}
+        {taxas > 0.004 && <NumeroGrande i={1} rotulo="Líquido" valor={brl(t.liquido)} numero={t.liquido} nota={`${brl(taxas)} em taxas do Mercado Pago`} />}
+        <NumeroGrande i={2} rotulo="Comissões" valor={d ? brl(t.comissao) : "…"} numero={d ? t.comissao : undefined} nota={nReps ? `${nReps} representante${nReps === 1 ? "" : "s"} · sobre o líquido` : "nenhuma no período"} tom="comissao" />
+        <NumeroGrande i={3} rotulo="Fica para a Calory" valor={d ? brl(t.fica) : "…"} numero={d ? t.fica : undefined} nota={t.liquido > 0 ? `${Math.round((t.fica / t.liquido) * 100)}% do líquido` : "—"} tom="fica" />
       </section>
 
-      {rep !== "todos" && d && (
-        <section data-testid="fin-inadimplentes" className={cn(card, "p-5")}>
-          <div className="mb-3 flex items-center gap-2">
-            <span className="grid size-8 place-items-center rounded-lg bg-red-50 text-red-600"><UserX className="size-4" /></span>
-            <div>
-              <h2 className="font-semibold text-slate-900">Inadimplentes de {repLabel} · {d.inadimplentes.length}</h2>
-              <p className="text-xs text-slate-500">Sem nenhum pagamento no período. Fora: inativos, teste grátis e contas internas. O mês corrente só cobra a partir do dia 25.</p>
-            </div>
+      {/* de qual produto veio */}
+      {!scope && porSistema(linhas).length > 1 && (
+        <section className={cn(card, "space-y-3 p-4")} aria-label="Recebido por produto">
+          <BarraSistemas linhas={linhas} grossa />
+          <div className="flex flex-wrap gap-x-6 gap-y-2">
+            {porSistema(linhas).map((g) => {
+              const b = totais(g.linhas).bruto;
+              const cor = SYSTEM_BY_NAME[g.sis].color;
+              return (
+                <span key={g.sis} className="tnum flex items-center gap-2 text-[14px]">
+                  <SystemLogo system={g.sis} size={20} /><b className="text-slate-800">{g.sis}</b><b className="text-slate-900">{brl(b)}</b>
+                  <span className="rounded-full px-2 py-0.5 text-[11px] font-bold" style={{ backgroundColor: `${cor}1f`, color: cor }}>{Math.round((b / (t.bruto || 1)) * 100)}%</span>
+                </span>
+              );
+            })}
           </div>
-          {d.inadimplentes.length === 0 ? <p className="rounded-xl bg-emerald-50 py-4 text-center text-sm text-emerald-700">Nenhum inadimplente no período.</p> : (
-            <div className="grid grid-cols-1 gap-2 md:grid-cols-2 xl:grid-cols-3">
-              {d.inadimplentes.map((i) => (
-                <div key={i.empresa_id} data-testid={`fin-inad-${i.empresa_id}`} className="flex items-center gap-3 rounded-xl border border-red-100 bg-red-50/40 p-3">
-                  <ClientAvatar name={i.empresa_nome} size={36} />
-                  <div className="min-w-0 flex-1">
-                    <p className="truncate text-sm font-medium text-slate-900">{i.empresa_nome}</p>
-                    <p className="text-[11px] text-slate-500">{i.sistema} · {i.plano} · validade {dateBR(i.validade)}</p>
-                  </div>
-                  <span className="tnum text-sm font-semibold text-red-700">{brl(i.mensalidade)}</span>
-                </div>
-              ))}
-            </div>
-          )}
         </section>
       )}
 
-      <div className="flex gap-1 overflow-x-auto rounded-2xl bg-white p-1.5 shadow-sm">
-        {TABS.map((x) => (
-          <button key={x.v} data-testid={`fin-tab-${x.v}`} onClick={() => setTab(x.v)}
-            className={cn("flex shrink-0 items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition-[background-color,color] duration-150", tab === x.v ? "bg-slate-900 text-white" : "text-slate-500 hover:bg-slate-100")}>
-            <x.icon className="size-4" /> {x.l}
-          </button>
-        ))}
+      {/* formas de ver */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Segmentado opcoes={visoes} atual={v} onChange={setVisao} rotulo="Forma de ver" />
+        <span className="text-[12px] text-slate-500">* líquido estimado (bruto − {pctBR((d?.taxa_estimada ?? 0.0099) * 100)})</span>
       </div>
 
-      {isLoading && tab !== "indicadores" && <div className="grid grid-cols-1 gap-3 md:grid-cols-3">{[0, 1, 2].map((i) => <div key={i} className="h-48 animate-pulse rounded-2xl bg-white" />)}</div>}
-
-      {d && tab === "rep" && (
-        <section className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
-          {d.por_representante.map((r) => (
-            <RepCard key={r.representante_id ?? "loja"} r={r} active={rep === (r.representante_id ?? "loja")}
-              onPick={() => setRep(rep === (r.representante_id ?? "loja") ? "todos" : (r.representante_id ?? "loja"))} />
+      {v === "ind" ? <FinanceIndicators /> : v === "nao" ? (
+        <Renovacao mesFiltro={mesFiltro} scope={scope} rep={rep} onAbrir={(nome) => navigate({ pathname: "/cadastros", search: `?busca=${encodeURIComponent(nome)}` })} />
+      ) : !d ? (
+        <div className="grid grid-cols-1 gap-3 md:grid-cols-2">{[0, 1].map((i) => <div key={i} className="shimmer h-56 rounded-2xl" />)}</div>
+      ) : linhas.length === 0 ? (
+        <div className={cn(card, "py-14 text-center")}>
+          <p className="font-semibold text-slate-700">Nenhum recebimento no período</p>
+          <p className="text-sm text-slate-500">{soPix ? "Desligue \"só o Pix automático\" para ver os outros, ou troque o período." : "Troque o período ou os filtros."}</p>
+        </div>
+      ) : v === "rep" ? (
+        <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+          {grupos.map((g, k) => (
+            <CartaoRep key={g.id} g={g} indice={k} todos={!scope} onVer={() => setVerRep(g.id)}
+              onFechamento={() => verPdf("comissoes", `Fechamento de comissões · ${g.nome}`, { representante: g.id }, `${periodoTxt} · ${g.nome}`)} />
           ))}
+        </div>
+      ) : v === "sis" ? (
+        <div className="space-y-3">{porSistema(linhas).map((g) => <SecaoSistema key={g.sis} sis={g.sis} linhas={g.linhas} onAbrir={abrir} />)}</div>
+      ) : (
+        <section className={cn(card, "divide-y divide-slate-100 overflow-hidden")} data-testid="fin-list">
+          {linhas.map((l) => <LinhaReceb key={l.id} l={l} onAbrir={abrir} />)}
         </section>
       )}
 
-      {d && tab === "sistema" && (
-        <section className="grid grid-cols-1 gap-3 md:grid-cols-3">
-          {d.por_sistema.map((s) => {
-            const meta = SYSTEM_BY_NAME[s.sistema];
-            const share = t && t.liquido ? (s.liquido / t.liquido) * 100 : 0;
-            return (
-              <div key={s.sistema} data-testid={`fin-sys-${s.sistema.toLowerCase()}`} className={cn(card, "p-5")}>
-                <div className="flex items-center gap-3"><SystemLogo system={s.sistema} size={40} /><div><p className="font-semibold">{s.sistema}</p><p className="text-xs text-slate-500">{s.pagamentos} pagamentos</p></div></div>
-                <dl className="tnum mt-4 grid grid-cols-2 gap-2 text-sm">
-                  <div><dt className="text-[11px] text-slate-500">Bruto</dt><dd className="font-semibold">{brl(s.bruto)}</dd></div>
-                  <div><dt className="text-[11px] text-slate-500">Líquido</dt><dd className="font-semibold">{brl(s.liquido)}</dd></div>
-                  <div><dt className="text-[11px] text-slate-500">Comissão</dt><dd className="font-semibold text-blue-700">{brl(s.comissao)}</dd></div>
-                  <div><dt className="text-[11px] text-slate-500">Fica</dt><dd className="font-bold text-emerald-700">{brl(s.fica)}</dd></div>
-                </dl>
-                <div className="mt-4 h-2 overflow-hidden rounded-full bg-slate-100"><div className="h-full rounded-full transition-[width] duration-700" style={{ width: `${share}%`, backgroundColor: meta.color }} /></div>
-                <p className="mt-1 text-[11px] text-slate-500">{pct(share)} do líquido do período</p>
-              </div>
-            );
-          })}
-        </section>
-      )}
+      {/* central de relatórios (igual ao painel) */}
+      <section className={cn(card, "space-y-3 p-4")} data-testid="fin-relatorios">
+        <div>
+          <b className="text-[16px] text-slate-900">Relatórios</b>
+          <p className="text-[12.5px] text-slate-500">PDF pronto para imprimir ou mandar · {nomeFoco} · {repLabel}</p>
+        </div>
+        <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
+          <TileRelatorio icone={FileText} cor="#2563eb" titulo="Recebimentos" nome="recebimentos.pdf"
+            texto="Tudo o que entrou, com líquido, comissão e o que fica. Resumo por representante e detalhe."
+            opcoes={!scope ? <Segmentado opcoes={[{ v: "sistema", l: "Por sistema" }, { v: "representante", l: "Por representante" }]} atual={agrupar} onChange={setAgrupar} rotulo="Agrupar" /> : undefined}
+            escopo={escopo} onVer={() => verPdf("recebimentos", "Recebimentos", { agrupar })} />
+          <TileRelatorio icone={Receipt} cor="#ea580c" titulo="Fechamento de comissões" nome="fechamento-comissoes.pdf"
+            texto="Uma folha por representante: o que ele recebe, de quais clientes, e quem da carteira não pagou."
+            escopo={escopo} onVer={() => verPdf("comissoes", "Fechamento de comissões")} />
+          <TileRelatorio icone={TrendingUp} cor="#16a34a" titulo="Carteira mensal" nome="carteira-mensal.pdf"
+            texto="Quanto a base rende por mês hoje, por sistema e representante, e a projeção de 12 meses."
+            opcoes={<Segmentado opcoes={[{ v: "resumo", l: "Resumo" }, { v: "completo", l: "Cliente a cliente" }]} atual={modoCarteira} onChange={setModoCarteira} rotulo="Modo" />}
+            escopo="posição de hoje · não usa o período" onVer={() => verPdf("carteira", "Carteira mensal", { modo: modoCarteira }, `posição de hoje · ${nomeFoco}`)} />
+        </div>
+      </section>
 
-      {d && tab === "lista" && (
-        <section className={cn(card, "overflow-hidden")}>
-          <div className="overflow-x-auto">
-            <table data-testid="fin-list" className="w-full text-sm">
-              <thead className="bg-slate-50 text-xs text-slate-500">
-                <tr className="h-10 text-left">
-                  <th className="px-4 font-medium">Empresa</th><th className="px-3 font-medium">Data</th><th className="px-3 font-medium">Como entrou</th>
-                  <th className="px-3 text-right font-medium">Bruto</th><th className="px-3 text-right font-medium">Líquido</th>
-                  <th className="px-3 text-right font-medium">Comissão</th><th className="px-3 text-right font-medium">Fica</th><th className="px-4 font-medium">Representante</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {d.lista.length === 0 && <tr><td colSpan={8} className="py-12 text-center text-slate-500">Nenhum pagamento no período.</td></tr>}
-                {d.lista.map((p) => (
-                  <tr key={p.id} data-testid={`fin-row-${p.id}`} className="h-12 hover:bg-slate-50/70">
-                    <td className="px-4"><span className="flex items-center gap-2.5"><ClientAvatar name={p.empresa_nome} size={30} /><span><span className="block font-medium whitespace-nowrap">{p.empresa_nome}</span><SystemPill system={p.sistema} className="mt-0.5" /></span></span></td>
-                    <td className="tnum px-3 whitespace-nowrap text-slate-600">{dateBR(p.quando)}</td>
-                    <td className="px-3"><span className={cn("rounded-full px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap", ORIGIN[p.origem].cls)}>{ORIGIN[p.origem].l}{p.origem === "manual" ? ` · ${p.metodo}` : p.origem === "mercado_pago" ? ` · ${p.metodo}` : ""}</span></td>
-                    <td className="tnum px-3 text-right">{brl(p.bruto)}</td>
-                    <td className="tnum px-3 text-right font-medium">{brl(p.liquido)}{p.liquido_estimado && <span className="text-amber-600" title="estimado">*</span>}</td>
-                    <td className="tnum px-3 text-right text-blue-700">{brl(p.comissao)}</td>
-                    <td className="tnum px-3 text-right font-semibold text-emerald-700">{brl(p.fica)}</td>
-                    <td className="px-4 whitespace-nowrap text-slate-600">{p.representante_nome}</td>
-                  </tr>
-                ))}
-              </tbody>
-              {t && d.lista.length > 0 && (
-                <tfoot className="tnum bg-slate-50 font-semibold">
-                  <tr className="h-11"><td className="px-4" colSpan={3}>Total · {t.pagamentos} pagamentos</td><td className="px-3 text-right">{brl(t.bruto)}</td><td className="px-3 text-right">{brl(t.liquido)}</td><td className="px-3 text-right text-blue-700">{brl(t.comissao)}</td><td className="px-3 text-right text-emerald-700">{brl(t.fica)}</td><td /></tr>
-                </tfoot>
-              )}
-            </table>
-          </div>
-          <p className="px-4 py-3 text-xs text-slate-500"><span className="text-amber-600">*</span> líquido estimado: bruto − {pct((d.taxa_estimada ?? 0.0099) * 100)} (Mercado Pago/boleto sem líquido informado). Lançamento à mão não tem taxa.</p>
-        </section>
-      )}
+      <ModalRecebimentos g={grupoAberto} periodo={periodoTxt} onAbrir={abrir} onImprimir={imprimirRep} onClose={() => setVerRep(null)} />
+      <PdfModal pedido={pdf} onClose={() => setPdf(null)} />
 
-      {tab === "indicadores" && <FinanceIndicators />}
     </div>
   );
 }

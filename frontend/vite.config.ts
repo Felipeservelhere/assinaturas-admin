@@ -33,6 +33,12 @@ if (!hotReloadDisabled) {
   process.env.CHOKIDAR_USEPOLLING = "true";
 }
 
+// Which Calory panel the dev server talks to (see the /csadmin proxy below).
+const CSADMIN_URL = new URL(process.env.CSADMIN_ALVO || "https://admin.calory.com.br");
+const CSADMIN_ALVO = CSADMIN_URL.origin;
+const CSADMIN_ORIGIN = CSADMIN_URL.origin;
+const CSADMIN_PATH = CSADMIN_URL.pathname.replace(/\/$/, "");
+
 // https://vite.dev/config/
 export default defineConfig(async () => {
   const emergentOverlay = await loadEmergentOverlay();
@@ -78,6 +84,7 @@ export default defineConfig(async () => {
         "lucide-react-upstream",
         "motion/react",
         "next-themes",
+        "qrcode",
         "react",
         "react-day-picker",
         "react-dom/client",
@@ -99,12 +106,35 @@ export default defineConfig(async () => {
       // Build-error rendering: emergent-overlay when it loaded, else Vite's own overlay.
       hmr: hotReloadDisabled ? false : { overlay: !emergentOverlay },
       watch: hotReloadDisabled ? null : { usePolling: true, interval: 300 },
-      // The /api proxy convention: frontend code calls relative /api/*, never an
-      // absolute backend URL. Target is the FastAPI dev server (supervisor: backend).
+      // Real data: /csadmin/* goes to the Calory panel (api/*.php) so the browser sees ONE origin
+      // and the panel's session cookie + CSRF/Origin checks work as they do on the panel itself.
+      // CSADMIN_ALVO picks the panel: production by default, or e.g. http://localhost/CSAdmin.
       proxy: {
-        "/api": {
-          target: "http://localhost:8001",
+        "/csadmin": {
+          target: CSADMIN_ALVO,
           changeOrigin: true,
+          secure: true,
+          rewrite: (p) => CSADMIN_PATH + p.replace(/^\/csadmin/, ""),
+          configure: (proxy) => {
+            // api/*.php compares the Origin header with Host; present the panel's own origin.
+            proxy.on("proxyReq", (req) => {
+              if (req.getHeader("origin")) req.setHeader("origin", CSADMIN_ORIGIN);
+              req.removeHeader("referer");
+            });
+            // O painel marca o cookie de sessão como "Secure" (só HTTPS). Em localhost o navegador
+            // aceita mesmo em http, mas pelo IP da rede (ex.: celular em http://192.168.x.x:3000)
+            // ele descarta o cookie e o login nunca "pega". Aqui no servidor de desenvolvimento
+            // tiramos só o "Secure" — o resto (HttpOnly, SameSite) continua igual. Em produção o
+            // app fica no mesmo domínio HTTPS do painel e nada disso passa por aqui.
+            proxy.on("proxyRes", (res, req) => {
+              const cookies = res.headers["set-cookie"];
+              const host = String(req.headers.host ?? "");
+              const ehLocalhost = /^(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/i.test(host);
+              if (cookies && !ehLocalhost) {
+                res.headers["set-cookie"] = cookies.map((c) => c.replace(/;\s*secure\b/gi, ""));
+              }
+            });
+          },
         },
       },
     },
