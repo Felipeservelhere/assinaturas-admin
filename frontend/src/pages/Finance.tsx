@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "react-router-dom";
-import { AlertTriangle, ChevronRight, FileText, Layers, Loader2, Printer, Receipt, TrendingUp, Users, Zap } from "lucide-react";
+import { AlertTriangle, Check, ChevronDown, ChevronRight, FileText, Loader2, Printer, Receipt, TrendingUp, Users, Zap } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { apiGet } from "@/lib/api";
 import { linkPainel } from "@/lib/csadmin";
@@ -16,6 +16,7 @@ import { Numero } from "@/components/Numero";
 import { PdfModal, type PdfPedido } from "@/components/PdfModal";
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import type { Fechamento, LinhaPagamento, PeriodPreset, SystemName } from "@/lib/types";
 
 /*
@@ -162,50 +163,50 @@ function CartaoRep({ g, todos, indice, onVer, onFechamento }: {
   return (
     <article data-testid={`fin-rep-${g.id}`} className={cn(card, "stagger lift overflow-hidden")}
       style={{ "--i": indice, background: `linear-gradient(180deg, color-mix(in oklab, ${cor} 9%, white) 0%, white 120px)` } as React.CSSProperties}>
-      <header className="flex items-start gap-3 p-4 pb-3">
+      <header className="flex items-center gap-2.5 p-3 pb-2">
         {loja
-          ? <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white ring-1 ring-slate-200"><img src={LOGO_CALORY} alt="" className="w-9" /></span>
-          : <span className="grid size-12 shrink-0 place-items-center rounded-2xl text-[15px] font-bold text-white shadow-sm" style={{ backgroundColor: cor }}>{iniciais(g.nome)}</span>}
+          ? <span className="grid size-9 shrink-0 place-items-center rounded-xl bg-white ring-1 ring-slate-200"><img src={LOGO_CALORY} alt="" className="w-6" /></span>
+          : <span className="grid size-9 shrink-0 place-items-center rounded-xl text-[12.5px] font-bold text-white shadow-sm" style={{ backgroundColor: cor }}>{iniciais(g.nome)}</span>}
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[16px] font-bold text-slate-900">{g.nome}</p>
-          <p className="text-[12.5px] text-slate-500">{loja ? "venda direta · sem comissão" : `${pctBR(g.pct ?? 0)} sobre o líquido`}</p>
+          <p className="truncate text-[14px] font-bold text-slate-900">{g.nome}</p>
+          <p className="truncate text-[11.5px] text-slate-500">{loja ? "venda direta · sem comissão" : `${pctBR(g.pct ?? 0)} sobre o líquido`}</p>
         </div>
         <div className="text-right">
-          <p className="text-[10.5px] font-bold tracking-[0.08em] text-slate-500 uppercase">{loja ? "Fica" : "Comissão"}</p>
-          <p className={cn("tnum text-[22px] leading-tight font-extrabold", loja ? "text-emerald-600" : "text-orange-600")}>{brl(loja ? t.fica : t.comissao)}</p>
+          <p className="text-[9.5px] font-bold tracking-[0.08em] text-slate-500 uppercase">{loja ? "Fica" : "Comissão"}</p>
+          <p className={cn("tnum text-[17px] leading-tight font-extrabold", loja ? "text-emerald-600" : "text-orange-600")}>{brl(loja ? t.fica : t.comissao)}</p>
         </div>
       </header>
-      <div className="grid grid-cols-2 gap-2 px-4 sm:grid-cols-4 lg:grid-cols-2 2xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-1.5 px-3">
         {[["Clientes", String(clientes), ""], ["Recebido", brl(t.bruto), ""],
           ...(t.bruto - t.liquido > 0.004 ? [["Líquido", brl(t.liquido), ""]] : [["Pagamentos", String(t.qtd), ""]]),
           ["Fica p/ Calory", brl(t.fica), "text-emerald-600"]].map(([k, v, c]) => (
-          <div key={k} className="rounded-xl bg-slate-100/70 px-3 py-2">
-            <p className="text-[10px] font-bold tracking-[0.08em] text-slate-500 uppercase">{k}</p>
-            <p className={cn("tnum text-[14px] font-bold text-slate-900", c)}>{v}</p>
+          <div key={k} className="rounded-lg bg-slate-100/70 px-2.5 py-1.5">
+            <p className="text-[9.5px] font-bold tracking-[0.06em] text-slate-500 uppercase">{k}</p>
+            <p className={cn("tnum text-[13px] font-bold text-slate-900", c)}>{v}</p>
           </div>
         ))}
       </div>
       {todos && grupos.length > 0 && (
-        <div className="space-y-1.5 px-4 pt-3">
+        <div className="space-y-1 px-3 pt-2.5">
           <BarraSistemas linhas={g.linhas} />
           <div className="flex flex-wrap gap-x-4 gap-y-1">
             {grupos.map((s) => (
-              <span key={s.sis} className="tnum flex items-center gap-1.5 text-[12px] text-slate-600">
-                <SystemLogo system={s.sis} size={16} />{s.linhas.length} · {brl(totais(s.linhas).bruto)}
+              <span key={s.sis} className="tnum flex items-center gap-1.5 text-[11.5px] text-slate-600">
+                <SystemLogo system={s.sis} size={14} />{s.linhas.length} · {brl(totais(s.linhas).bruto)}
               </span>
             ))}
           </div>
         </div>
       )}
-      <footer className="mt-3 flex items-center justify-between border-t border-slate-100 px-4 py-2.5">
+      <footer className="mt-2.5 flex items-center justify-between border-t border-slate-100 px-3 py-2">
         <button type="button" onClick={onVer} data-testid={`fin-rep-abrir-${g.id}`}
-          className="flex items-center gap-1 text-[13px] font-semibold text-slate-700 hover:text-slate-950">
+          className="flex items-center gap-1 text-[12.5px] font-semibold text-slate-700 hover:text-slate-950">
           {`Ver ${t.qtd} recebimento${t.qtd === 1 ? "" : "s"}`}
           <ChevronRight className="size-4" />
         </button>
         {!loja && (
           <button type="button" onClick={onFechamento} title="Fechamento de comissão deste representante (PDF)"
-            className="flex items-center gap-1.5 text-[13px] font-semibold text-slate-600 hover:text-slate-950">
+            className="flex items-center gap-1.5 text-[12.5px] font-semibold text-slate-600 hover:text-slate-950">
             <Receipt className="size-4" /> Fechamento
           </button>
         )}
@@ -292,6 +293,68 @@ function TileRelatorio({ icone: Ic, cor, titulo, texto, opcoes, escopo, nome, on
   );
 }
 
+interface OpcaoRep { id: string; nome: string; bruto: number; qtd: number; pct: number | null }
+function AvatarRep({ id, nome, tam = 40 }: { id: string; nome: string; tam?: number }) {
+  const caixa = { width: tam, height: tam };
+  if (id === "todos") return <span style={caixa} className="grid shrink-0 place-items-center rounded-xl bg-gradient-to-br from-blue-500 to-indigo-600 text-white shadow-sm"><Users className="size-[46%]" /></span>;
+  if (id === "loja") return <span style={caixa} className="grid shrink-0 place-items-center rounded-xl bg-white ring-1 ring-slate-200"><img src={LOGO_CALORY} alt="" className="w-[64%]" /></span>;
+  return <span style={{ ...caixa, backgroundColor: corDoNome(nome), fontSize: tam * 0.36 }} className="grid shrink-0 place-items-center rounded-xl font-bold text-white shadow-sm">{iniciais(nome)}</span>;
+}
+
+/** Escolha do representante: cada opção já mostra quanto ele recebeu no período (os valores ignoram o filtro de representante). */
+function SeletorRep({ valor, onChange, opcoes, total, carregando }: {
+  valor: string; onChange: (id: string) => void; opcoes: OpcaoRep[]; total: { bruto: number; qtd: number }; carregando: boolean;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const atual = valor === "todos" ? null : (opcoes.find((o) => o.id === valor) ?? null);
+  const nome = valor === "todos" ? "Todos os representantes" : (atual?.nome ?? "Representante");
+  const bruto = valor === "todos" ? total.bruto : (atual?.bruto ?? 0);
+  const qtd = valor === "todos" ? total.qtd : (atual?.qtd ?? 0);
+  const linha = (id: string, n: string, b: number, q: number, sub: string) => {
+    const sel = id === valor;
+    return (
+      <button key={id} type="button" role="option" aria-selected={sel} data-testid={`fin-rep-opcao-${id}`}
+        onClick={() => { onChange(id); setAberto(false); }}
+        className={cn("flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-colors", sel ? "bg-blue-50" : "hover:bg-slate-50", b === 0 && !sel && "opacity-60")}>
+        <AvatarRep id={id} nome={n} tam={38} />
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[14px] font-semibold text-slate-900">{n}</span>
+          <span className="block truncate text-[12px] text-slate-500">{sub}</span>
+        </span>
+        <span className="tnum text-right">
+          <span className="block text-[14px] font-bold text-slate-900">{brl(b)}</span>
+          <span className="block text-[11.5px] text-slate-500">{q} pagamento{q === 1 ? "" : "s"}</span>
+        </span>
+        <Check className={cn("size-4 shrink-0 text-blue-600", !sel && "invisible")} />
+      </button>
+    );
+  };
+  return (
+    <Popover open={aberto} onOpenChange={setAberto}>
+      <PopoverTrigger data-testid="fin-rep-filter"
+        className="group flex h-[62px] w-full min-w-[300px] cursor-pointer items-center gap-3 rounded-2xl border border-slate-200 bg-white px-3 text-left shadow-[0_1px_2px_rgba(15,23,42,0.05)] outline-none transition-[border-color,box-shadow] hover:border-blue-300 focus-visible:border-blue-400 focus-visible:ring-4 focus-visible:ring-blue-100 data-popup-open:border-blue-400 data-popup-open:ring-4 data-popup-open:ring-blue-100 sm:w-auto sm:min-w-[380px]">
+        <AvatarRep id={valor} nome={nome} tam={40} />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[10.5px] font-bold tracking-[0.08em] text-slate-500 uppercase">Representante</span>
+          <span className="block truncate text-[15px] leading-tight font-bold text-slate-900">{nome}</span>
+        </span>
+        <span className={cn("tnum text-right transition-opacity", carregando && "opacity-50")}>
+          <span className="block text-[15px] leading-tight font-extrabold text-emerald-600">{brl(bruto)}</span>
+          <span className="block text-[11.5px] text-slate-500">{qtd} recebimento{qtd === 1 ? "" : "s"}</span>
+        </span>
+        <ChevronDown className="size-4 shrink-0 text-slate-400 transition-transform group-data-popup-open:rotate-180" />
+      </PopoverTrigger>
+      <PopoverContent align="start" sideOffset={8} className="w-[min(440px,calc(100vw-1.5rem))] gap-0.5 rounded-2xl bg-white p-2 shadow-[0_20px_50px_-12px_rgba(15,23,42,0.28)] ring-1 ring-slate-200">
+        <div role="listbox" aria-label="Representante" className="max-h-[min(60vh,420px)] space-y-0.5 overflow-y-auto">
+          {linha("todos", "Todos os representantes", total.bruto, total.qtd, "soma de todos")}
+          <div className="mx-2 my-1 h-px bg-slate-100" />
+          {opcoes.map((o) => linha(o.id, o.nome, o.bruto, o.qtd, o.id === "loja" ? "venda direta · sem comissão" : o.pct != null ? `${pctBR(o.pct)} sobre o líquido` : "representante"))}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 export default function Finance() {
   const navigate = useNavigate();
   const [scope] = useSystemScope();
@@ -300,7 +363,6 @@ export default function Finance() {
   const [start, setStart] = useState("");
   const [end, setEnd] = useState("");
   const [rep, setRep] = useState("todos");
-  const [plan, setPlan] = useState("todos");
   // Padrão: só o que entrou sozinho pelo Pix automático (central Calory / Sicoob).
   const [soPix, setSoPix] = useState(true);
   const [visao, setVisao] = useState<Visao>("rep");
@@ -315,9 +377,22 @@ export default function Finance() {
   if (preset === "custom" && start && end) { qs.set("start", start); qs.set("end", end); }
   if (scope) qs.set("system", scope);
   if (rep !== "todos") qs.set("rep", rep);
-  if (plan !== "todos") qs.set("plan", plan);
+  // mesma consulta sem o filtro de representante: dá o recebido de cada um para o seletor (igual à de cima quando "todos")
+  const qsTodos = new URLSearchParams(qs);
+  qsTodos.delete("rep");
   const { data, isError, error, isFetching, refetch } = useQuery({ queryKey: ["fechamento", qs.toString()], queryFn: () => apiGet<Fechamento>(`/fechamento?${qs}`) });
+  const todasQ = useQuery({ queryKey: ["fechamento", qsTodos.toString()], queryFn: () => apiGet<Fechamento>(`/fechamento?${qsTodos}`) });
   const d = isError ? undefined : data;
+  const opcoesRep = useMemo<OpcaoRep[]>(() => {
+    const gs = new Map(porRepresentante(todasQ.isError ? [] : (todasQ.data?.lista ?? [])).map((g) => [g.id, g]));
+    const base = [...reps.list.map((r) => ({ id: r.id, nome: r.name, pct: r.commission_rate != null ? r.commission_rate * 100 : null })), { id: "loja", nome: "Loja (Calory)", pct: null }];
+    return base.map((b) => {
+      const g = gs.get(b.id);
+      const t = totais(g?.linhas ?? []);
+      return { id: b.id, nome: b.nome, pct: g?.pct ?? b.pct, bruto: t.bruto, qtd: t.qtd };
+    }).sort((a, z) => (a.id === "loja" ? 1 : 0) - (z.id === "loja" ? 1 : 0) || z.bruto - a.bruto || a.nome.localeCompare(z.nome, "pt-BR"));
+  }, [todasQ.data, todasQ.isError, reps.list]);
+  const totalTodos = useMemo(() => { const t = totais(todasQ.isError ? [] : (todasQ.data?.lista ?? [])); return { bruto: t.bruto, qtd: t.qtd }; }, [todasQ.data, todasQ.isError]);
   const linhas = useMemo(() => d?.lista ?? [], [d]);
   const t = totais(linhas);
   const taxas = t.bruto - t.liquido;
@@ -353,7 +428,6 @@ export default function Finance() {
     setVerRep(null);
     verPdf("recebimentos", `Recebimentos · ${g.nome}`, { representante: g.id === "loja" ? "__loja__" : g.id, agrupar: "sistema" }, `${periodoTxt} · ${g.nome}`);
   };
-  const plans = d?.planos ?? [];
   // "não renovaram": segue o filtro quando ele é um mês só (este mês / mês passado); nos outros períodos o mês é escolhido lá
   const mesFiltro = preset === "este_mes" ? mesDeslocado(0) : preset === "mes_passado" ? mesDeslocado(-1) : null;
 
@@ -385,25 +459,7 @@ export default function Finance() {
               <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className="tnum bg-transparent text-slate-900 outline-none" /></label>
           </>
         )}
-        <label className="relative flex items-center">
-          <Users className="pointer-events-none absolute left-3 size-4 text-slate-400" />
-          <select data-testid="fin-rep-filter" value={rep} onChange={(e) => setRep(e.target.value)}
-            className="h-10 min-w-[210px] cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white pr-8 pl-9 text-[14px] text-slate-800 outline-none focus:border-blue-400">
-            <option value="todos">Todos os representantes</option>
-            <option value="loja">Loja (Calory)</option>
-            {reps.list.map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
-          </select>
-          <ChevronRight className="pointer-events-none absolute right-3 size-4 rotate-90 text-slate-400" />
-        </label>
-        <label className="relative flex items-center">
-          <Layers className="pointer-events-none absolute left-3 size-4 text-slate-400" />
-          <select data-testid="fin-plan-filter" value={plan} onChange={(e) => setPlan(e.target.value)}
-            className="h-10 min-w-[180px] cursor-pointer appearance-none rounded-xl border border-slate-200 bg-white pr-8 pl-9 text-[14px] text-slate-800 outline-none focus:border-blue-400">
-            <option value="todos">Todos os planos</option>
-            {plans.map((p) => <option key={p} value={p}>{p}</option>)}
-          </select>
-          <ChevronRight className="pointer-events-none absolute right-3 size-4 rotate-90 text-slate-400" />
-        </label>
+        <SeletorRep valor={rep} onChange={setRep} opcoes={opcoesRep} total={totalTodos} carregando={todasQ.isFetching} />
         {isFetching && data && <span className="flex items-center gap-1.5 text-xs text-slate-400"><Loader2 className="size-3.5 animate-spin" /> atualizando</span>}
         {/* o que o financeiro mais usa: escolhe o representante e imprime os recebimentos */}
         <button type="button" data-testid="fin-print" disabled={!d} onClick={() => verPdf("recebimentos", "Recebimentos", { agrupar })}
@@ -501,7 +557,7 @@ export default function Finance() {
           <p className="text-sm text-slate-500">{soPix ? "Desligue \"só o Pix automático\" para ver os outros, ou troque o período." : "Troque o período ou os filtros."}</p>
         </div>
       ) : v === "rep" ? (
-        <div className="grid grid-cols-1 items-start gap-3 md:grid-cols-2">
+        <div className="grid grid-cols-1 items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {grupos.map((g, k) => (
             <CartaoRep key={g.id} g={g} indice={k} todos={!scope} onVer={() => setVerRep(g.id)}
               onFechamento={() => verPdf("comissoes", `Fechamento de comissões · ${g.nome}`, { representante: g.id }, `${periodoTxt} · ${g.nome}`)} />
