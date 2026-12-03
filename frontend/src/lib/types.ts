@@ -30,6 +30,10 @@ export interface Client {
   logo?: string | null;
   /** como a cobrança é montada (o que dá para mudar em "plano") */
   billing?: ClientBilling;
+  /** chegou por integração de parceiro (canal api_parceiro, ex.: Empresarial): só existe em Contadores, com a logo da Calory */
+  via_parceiro?: boolean;
+  /** nome do sistema parceiro (ex.: Empresarial), quando se sabe */
+  parceiro?: string | null;
 }
 
 export type TipoCobranca = "tabela" | "combinado";
@@ -136,6 +140,8 @@ export interface AccountantWithClients extends Accountant {
   mrr: number;
   overdue: number;
   clients: Client[];
+  /** grupo especial: empresas de parceiro que ainda não estão na carteira de nenhum escritório */
+  waiting?: boolean;
 }
 
 export interface Payment {

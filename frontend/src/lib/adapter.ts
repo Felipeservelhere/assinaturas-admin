@@ -44,10 +44,14 @@ interface FinanceiroPhp {
   inadimplentes: { sistema: SisId; empresa_id: number; empresa_nome: string; cidade: string | null; validade: string | null; mensalidade: number | null }[];
 }
 interface Vendedor { id: number; nome: string; comissao_pct: number | null }
+interface ClienteContadorPhp {
+  id: number; chave: string; nome: string; documento: string | null; cidade: string | null; uf: string | null;
+  parceiro_api?: boolean; parceiro?: string | null;
+  cobranca?: { situacao: string; valor: number | null; vence_em: string | null; dias: number | null };
+}
 interface ContadorPhp {
   id: number; nome: string; email: string | null; interna: boolean; mensalidade_padrao: number | null;
-  clientes: { id: number; chave: string; nome: string; documento: string | null; cidade: string | null; uf: string | null;
-    cobranca?: { situacao: string; valor: number | null; vence_em: string | null; dias: number | null } }[];
+  clientes: ClienteContadorPhp[];
 }
 
 const NOME: Record<SisId, SystemName> = { csgourmet: "CSGourmet", csemite: "CSEmite", csemp: "CSEmp" };
@@ -523,7 +527,7 @@ const SITUACAO: Record<string, ClientStatus> = { vencido: "atrasado", vence_brev
 
 async function contadores(q: URLSearchParams): Promise<AccountantWithClients[]> {
   const busca = q.get("q") ?? "";
-  const [r, todas] = await Promise.all([swr("contadores", () => phpGet<{ contadores: ContadorPhp[] }>("contadores.php")), empresas().catch(() => [] as Empresa[])]);
+  const [r, todas] = await Promise.all([swr("contadores", () => phpGet<{ contadores: ContadorPhp[]; aguardando_escritorio?: ClienteContadorPhp[] }>("contadores.php")), empresas().catch(() => [] as Empresa[])]);
   // A carteira do escritório vem do CSEmite, onde um cliente do CSGourmet/CSEmp é só um registro "sombra". A empresa de
   // verdade é achada pela ligação (csemite_vinculo) ou pelo CNPJ, para mostrar o sistema, o plano e a validade certos.
   const dig = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
@@ -535,24 +539,41 @@ async function contadores(q: URLSearchParams): Promise<AccountantWithClients[]> 
     if (d && (!porDoc.has(d) || e.sistema !== "csemite")) porDoc.set(d, e);
   }
   const sis = q.get("system");
-  return r.contadores
+  const montar = (c: { id: string; interna: boolean; clientes: ClienteContadorPhp[] }): Client[] => c.clientes.map((x): Client => {
+    // Empresa de parceiro (ex.: Empresarial): não é cliente de nenhum sistema da Calory; vive só aqui, com a logo da Calory.
+    if (x.parceiro_api) {
+      return {
+        id: x.chave, name: x.nome, document: x.documento ?? "", email: "", phone: "", city: cidade(x.cidade, x.uf),
+        system: "CSEmite", plan: "—", amount: 0, due_day: 0, method: "Pix", status: "ativo", created_at: "", canceled_at: null, rep_id: null,
+        accountant_id: c.id === "aguardando" ? null : c.id, internal: false, trial: false, valid_until: null,
+        via_parceiro: true, parceiro: x.parceiro ?? null,
+      };
+    }
+    const real = porChave.get(x.chave) ?? porVinculo.get(x.chave) ?? porDoc.get(dig(x.documento));
+    if (real) return { ...cliente(real), accountant_id: c.id };
+    return {
+      id: x.chave, name: x.nome, document: x.documento ?? "", email: "", phone: "", city: cidade(x.cidade, x.uf),
+      system: "CSEmite", plan: "—", amount: x.cobranca?.valor ?? 0, due_day: 0, method: "Pix",
+      status: SITUACAO[x.cobranca?.situacao ?? ""] ?? "ativo", created_at: "", canceled_at: null, rep_id: null,
+      accountant_id: c.id, internal: c.interna, trial: x.cobranca?.situacao === "trial", valid_until: x.cobranca?.vence_em ?? null,
+    };
+  }).filter((x) => !sis || x.system === sis || !!x.via_parceiro);
+  const lista: AccountantWithClients[] = r.contadores
     .filter((c) => !busca.trim() || casaBusca(c.nome, busca))
     .map((c) => {
-      const clients: Client[] = c.clientes.map((x): Client => {
-        const real = porChave.get(x.chave) ?? porVinculo.get(x.chave) ?? porDoc.get(dig(x.documento));
-        if (real) return { ...cliente(real), accountant_id: String(c.id) };
-        return {
-          id: x.chave, name: x.nome, document: x.documento ?? "", email: "", phone: "", city: cidade(x.cidade, x.uf),
-          system: "CSEmite", plan: "—", amount: x.cobranca?.valor ?? 0, due_day: 0, method: "Pix",
-          status: SITUACAO[x.cobranca?.situacao ?? ""] ?? "ativo", created_at: "", canceled_at: null, rep_id: null,
-          accountant_id: String(c.id), internal: c.interna, trial: x.cobranca?.situacao === "trial", valid_until: x.cobranca?.vence_em ?? null,
-        };
-      }).filter((x) => !sis || x.system === sis);
+      const clients = montar({ id: String(c.id), interna: c.interna, clientes: c.clientes });
       return {
         id: String(c.id), name: c.nome, document: "", contact: "", email: c.email ?? "", phone: "", city: "",
         mrr: round2(clients.reduce((a, x) => a + x.amount, 0)), overdue: clients.filter((x) => x.status === "atrasado").length, clients,
       };
     });
+  // Empresas de parceiro que ainda não abriram o link de nenhum escritório: um grupo à parte, no fim da lista.
+  const clientsEspera = montar({ id: "aguardando", interna: false, clientes: r.aguardando_escritorio ?? [] })
+    .filter((x) => !busca.trim() || casaBusca(x.name, busca));
+  if (clientsEspera.length) {
+    lista.push({ id: "aguardando", name: "Aguardando escritório", document: "", contact: "", email: "", phone: "", city: "", mrr: 0, overdue: 0, clients: clientsEspera, waiting: true });
+  }
+  return lista;
 }
 
 /**
