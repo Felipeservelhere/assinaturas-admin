@@ -255,3 +255,11 @@ button, a { transition-property: background-color, color, box-shadow, transform,
   .stagger, .barra-cresce, .pop-in { animation: none !important; }
   .lift:hover { transform: none; }
 }
+
+/* Imprimir o relatório em PDF (components/PdfModal): sobra só a camada com as páginas. */
+#pdf-print-layer { display: none; }
+@media print {
+  body.imprimindo-pdf > *:not(#pdf-print-layer) { display: none !important; }
+  body.imprimindo-pdf #pdf-print-layer { display: block; }
+  #pdf-print-layer img { display: block; width: 100%; break-after: page; }
+}

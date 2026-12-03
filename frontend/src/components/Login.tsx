@@ -14,10 +14,11 @@ import { ApiError } from "@/lib/errors";
  *
  * O escudo é a imagem 3D (public/entrada/escudo-3d.png); o cartão dos sistemas é desenhado em CSS.
  */
+const PUB = import.meta.env.BASE_URL; // pasta onde o app está publicado ("/" no dev, "/hub/" em produção)
 const PRODUTOS = [
-  { id: "csgourmet", nome: "CSGourmet", logo: "/entrada/logo-csgourmet.png" },
-  { id: "csemite", nome: "CSEmite", logo: "/entrada/logo-csemite.png" },
-  { id: "csemp", nome: "CSEmp", logo: "/entrada/icone-csemp.png" },
+  { id: "csgourmet", nome: "CSGourmet", logo: `${PUB}entrada/logo-csgourmet.png` },
+  { id: "csemite", nome: "CSEmite", logo: `${PUB}entrada/logo-csemite.png` },
+  { id: "csemp", nome: "CSEmp", logo: `${PUB}entrada/icone-csemp.png` },
 ];
 
 export default function Login() {
@@ -61,7 +62,7 @@ export default function Login() {
   return (
     <main className="ent" data-testid="login-page">
       <section className="ent-col">
-        <img className="ent-logo" src="/entrada/logo-calory-nova.png" alt="Calory Sistemas" onError={(e) => e.currentTarget.remove()} />
+        <img className="ent-logo" src={`${PUB}entrada/logo-calory-nova.png`} alt="Calory Sistemas" onError={(e) => e.currentTarget.remove()} />
 
         <form className="ent-form" autoComplete="off" onSubmit={enviar} data-testid="login-form">
           <h1>
@@ -138,7 +139,7 @@ export default function Login() {
             </ul>
           </div>
 
-          <img className="ent-escudo" src="/entrada/escudo-3d.png" alt="" aria-hidden="true" />
+          <img className="ent-escudo" src={`${PUB}entrada/escudo-3d.png`} alt="" aria-hidden="true" />
         </div>
 
         <p className="ent-legenda">

@@ -37,7 +37,7 @@ function mesDeslocado(n: number): string {
   const d = new Date(t.getFullYear(), t.getMonth() + n, 1);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
 }
-const LOGO_CALORY = "/entrada/logo-calory.png";
+const LOGO_CALORY = `${import.meta.env.BASE_URL}entrada/logo-calory.png`;
 const card = "rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.04)]";
 
 const pctBR = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
