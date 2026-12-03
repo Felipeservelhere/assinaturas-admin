@@ -21,7 +21,9 @@ export default function App() {
 
   useEffect(() => {
     if (!pronto) return;
-    document.getElementById("boot-loader")?.remove();
+    // Some com fade (a classe is-done vem do CSS do splash no index.html) e só depois sai do DOM.
+    const splash = document.getElementById("boot-loader");
+    if (splash) { splash.classList.add("is-done"); window.setTimeout(() => splash.remove(), 500); }
     const u = sessao.data?.user;
     if (u) {
       aquecerDados(!!u.permissoes?.receita);
